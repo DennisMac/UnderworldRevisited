@@ -71,10 +71,13 @@ public sealed class UWHudMap
         get { return mMapBackgroundImage != null && mMapBackgroundImage.gameObject.activeSelf; }
     }
 
+    private int miOpenedFrame = -10;
+
     /// <summary>Shows the map of the given level. Returns false if the parchment or
     /// the map data are missing.</summary>
     public bool ShowMap(int piLevelIndex)
     {
+        miOpenedFrame = Time.frameCount;
         mONotes.Show(piLevelIndex);
 
         fBuildMapScreen();
@@ -533,9 +536,6 @@ public sealed class UWHudMap
         if (!mONotes.IsWriting)
             return false;
 
-        if (UnityEngine.InputSystem.Keyboard.current == null)
-            return true;
-
         // Escape takes over the text AND closes the map immediately (per user on the
         // original, 2026-09-03) - so it does not discard.
         if (UWBack.Takes(UWBackOwner.MapNote))
@@ -573,11 +573,27 @@ public sealed class UWHudMap
         // While writing, the keyboard belongs to the line.
         bool lbWriting = fUpdateMapWriting();
 
-        if (!UWPointer.HasMouse)
+        // Ignore VR buttons on the opening frame (so the trigger pull that used the map from the Satchel Board
+        // or Quick Wheel cannot also click the map) and while the VR on-screen letter grid owns confirm/back.
+        bool lbVrReady = Time.frameCount != miOpenedFrame && !UWLetterGrid.IsShown;
+
+        if (lbVrReady && UWVrMode.WasUiBackPressedThisFrame())
+        {
+            if (lbWriting)
+                fEndMapNote(true);
+
+            HideMap();
+            UWVrMode.SendHaptic(false, 0.12f, 0.03f);
+            return;
+        }
+
+        bool lbVrConfirm = lbVrReady && UWVrMode.HasPointerPosition && UWVrMode.WasUiConfirmPressedThisFrame();
+
+        if (!UWPointer.HasMouse && !lbVrConfirm)
             return;
 
-        bool lbLeft = UWMouseButtons.LeftPressed;
-        bool lbRight = UWMouseButtons.RightPressed;
+        bool lbLeft = (UWPointer.HasMouse && UWMouseButtons.LeftPressed) || lbVrConfirm;
+        bool lbRight = UWPointer.HasMouse && UWMouseButtons.RightPressed;
 
         if (!lbLeft && !lbRight)
             return;
@@ -586,7 +602,7 @@ public sealed class UWHudMap
 
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
             (RectTransform)mMapBackgroundImage.transform,
-            UWPointer.Position, null, out lOLocal))
+            UWPointer.Position, UWVrMode.UiCamera, out lOLocal))
             return;
 
         // While writing at the start of the frame, any click only ends the note - also when Enter
@@ -595,12 +611,17 @@ public sealed class UWHudMap
         {
             fEndMapNote(true);
 
+            if (lbVrConfirm)
+                UWVrMode.SendHaptic(false, 0.10f, 0.025f);
+
             return;
         }
 
         // Both buttons alike (per user on the original, 2026-09-03): the parchment's y counts
         // from the top.
-        switch (mONotes.Click(lOLocal.x, -lOLocal.y))
+        UWMapNotesModel.ClickEnum leResult = mONotes.Click(lOLocal.x, -lOLocal.y);
+
+        switch (leResult)
         {
             case UWMapNotesModel.ClickEnum.NoteEnded:
                 fAfterNoteEnded();
@@ -624,5 +645,8 @@ public sealed class UWHudMap
                 fAfterNoteStarted();
                 break;
         }
+
+        if (lbVrConfirm && leResult != UWMapNotesModel.ClickEnum.None)
+            UWVrMode.SendHaptic(false, 0.12f, 0.03f);
     }
 }

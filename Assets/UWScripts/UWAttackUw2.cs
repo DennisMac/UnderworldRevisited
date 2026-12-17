@@ -158,9 +158,15 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
     // ------------------------------------------------- IUWMissileHost
 
     /// <summary>player_settr in the classic scheme; the modern one shoots where the free pointer points, else
-    /// along the crosshair, as on the first game.</summary>
+    /// along the crosshair, as on the first game. In VR, combat aiming follows where the HMD is pointed.</summary>
     public void AimMissile(int piSpeedByte, out int piHeading, out int piPitch)
     {
+        if (UWVrMode.TryGetHmdAimRay(out Ray lOHmdRay))
+        {
+            UWMissiles.AimFromDirection(lOHmdRay.direction, piSpeedByte, out piHeading, out piPitch);
+            return;
+        }
+
         UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
 
         if (!UWGameScreenUw2.IsModernScheme && lOScreen != null)
@@ -356,6 +362,12 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
         if (!fTakeHanded(pOItem))
             return;
 
+        if (UWVrMode.TryGetWorldAimRay(out Ray lOVrRay))
+        {
+            fApplyTargetAt(lOVrRay);
+            return;
+        }
+
         Camera lOCamera = MeleeCamera;
 
         fApplyTargetAt(lOCamera != null ? lOCamera.ScreenPointToRay(pOScreenPoint) : InteractionRay());
@@ -547,9 +559,12 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
     }
 
     /// <summary>The ray the waiting spell's click goes along: the classic pointer in the view, the modern free pointer, or
-    /// the crosshair in the look.</summary>
+    /// the crosshair in the look. In VR, aims along the HMD gaze.</summary>
     private Ray fSpellRay()
     {
+        if (UWVrMode.TryGetWorldAimRay(out Ray lOVrRay))
+            return lOVrRay;
+
         Camera lOCamera = MeleeCamera;
 
         if (lOCamera == null)
@@ -757,6 +772,21 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
     /// <summary>The bow is drawn: the aiming pointer, and a release shoots.</summary>
     public bool IsAiming { get; private set; }
 
+    /// <summary>Read-only combat state exposed for VR 3D weapon animation and reticle feedback.</summary>
+    public float AttackCharge => mOState.Charge;
+
+    public bool IsAttacking => mOState.IsAttacking;
+
+    public AttackTypes CurrentAttackKind => mOState.Kind;
+
+    public bool IsFireMode => mbFireMode;
+
+    public bool IsChargingHold => mePhase == PhaseEnum.Raising
+        && UWGameScreenUw2.Current != null
+        && UWGameScreenUw2.Current.SwingFlag == UWClassicLayoutUw2.Weapon.HoldFlag;
+
+    public bool IsReleasingSwing => mePhase == PhaseEnum.Released || mePhase == PhaseEnum.Struck;
+
     /// <summary>A launcher without ammunition refused the press; spent until the button is up (mouse_release).</summary>
     private bool mbRefused;
 
@@ -936,6 +966,9 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
 
     private static bool fWentDown()
     {
+        if (UWVrMode.WasCombatAttackPressedThisFrame)
+            return true;
+
         if (UWGameScreenUw2.IsModernScheme)
             return fModernAttack != null && UWMouseButtons.PressedFree(fModernAttack);
 
@@ -944,6 +977,9 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
 
     private static bool fPressed(UWGameScreenUw2 pOScreen)
     {
+        if (UWVrMode.WasCombatAttackPressedThisFrame)
+            return true;
+
         // THE MODERN BLOW AIMS AT THE WORLD, as the first game's (UWModernUiScheme.PressAimsAtWorld: a click on a window
         // with the free pointer does not strike; per user 2026-11-23, "the same mechanisms as UW1").
         if (UWGameScreenUw2.IsModernScheme)
@@ -958,6 +994,9 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
 
     private static bool fHeld()
     {
+        if (UWVrMode.IsCombatAttackHeld)
+            return true;
+
         if (UWGameScreenUw2.IsModernScheme)
             return fModernAttack != null && fModernAttack.IsPressed();
 

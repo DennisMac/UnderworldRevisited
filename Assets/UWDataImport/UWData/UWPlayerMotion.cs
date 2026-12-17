@@ -221,6 +221,9 @@ namespace UWDataImport.UWData
 		/// the camera follows a deflection by heading - (Side &lt;&lt; 14).</summary>
 		public int Side;
 
+		/// <summary>When false, wall deflections slide the body without rotating CameraYaw (disabled in VR for comfort).</summary>
+		public bool FollowWallDeflection = true;
+
 		/// <summary>MagicMotionAbilities_D2, set by the host from the active spells and rings.</summary>
 		public int Abilities;
 
@@ -1214,7 +1217,8 @@ namespace UWDataImport.UWData
 				int liTarget = (liHeading - miCommandOffset) & 0xFFFF;
 
 				// The second game's view follows only while no current or slope pushes (slide == -1).
-				if ((p.Style & UWMotionParams.SlideStyle) != 0 && (!lbSecondGame || miSlide == -1))
+				// Disabled in VR (FollowWallDeflection == false) so brushing a wall never rotates the player's view.
+				if (FollowWallDeflection && (p.Style & UWMotionParams.SlideStyle) != 0 && (!lbSecondGame || miSlide == -1))
 				{
 					int liDiff = I16(CameraYaw - liTarget);
 					int liAbs = liDiff < 0 ? -liDiff : liDiff;

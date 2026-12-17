@@ -19,6 +19,9 @@ public sealed class UWLanguageBuildCopy : IPostprocessBuildWithReport
 
     public void OnPostprocessBuild(BuildReport pOReport)
     {
+        if (pOReport.summary.platform == BuildTarget.Android)
+            return;
+
         string lsSource = Path.Combine(Path.GetDirectoryName(Application.dataPath), UWLanguage.FolderName);
         string lsExecutable = pOReport.summary.outputPath;
 
@@ -26,6 +29,9 @@ public sealed class UWLanguageBuildCopy : IPostprocessBuildWithReport
             return;
 
         string lsTarget = Path.Combine(Path.GetDirectoryName(lsExecutable), UWLanguage.FolderName);
+
+        if (string.Equals(Path.GetFullPath(lsSource).TrimEnd('\\', '/'), Path.GetFullPath(lsTarget).TrimEnd('\\', '/'), System.StringComparison.OrdinalIgnoreCase))
+            return;
         int liCopied = 0;
 
         Directory.CreateDirectory(lsTarget);

@@ -1973,6 +1973,9 @@ public sealed class UWKitRows : IUWRows
 
     private void fLetGoOfField()
     {
+        if (msFocusField == null)
+            return;
+
         msFocusField = null;
         mOEntry.End();
 
@@ -2545,12 +2548,9 @@ public sealed class UWKitRows : IUWRows
 
         Keyboard lOKeyboard = Keyboard.current;
 
-        if (lOKeyboard == null)
-            return;
-
         // Tab closes the help while typing too - the game's keys are silent then; with Alt it is the
         // switch to another program and is left alone, with Shift as well (UWHelpNotesTab).
-        if (lOKeyboard.tabKey.wasPressedThisFrame)
+        if (lOKeyboard != null && lOKeyboard.tabKey.wasPressedThisFrame)
         {
             if (!lOKeyboard.altKey.isPressed && !lOKeyboard.shiftKey.isPressed)
             {
@@ -2570,43 +2570,47 @@ public sealed class UWKitRows : IUWRows
 
         bool lbChanged = false;
 
-        if (fAreaKey(lOKeyboard, Key.Backspace))
+        if ((lOKeyboard != null && fAreaKey(lOKeyboard, Key.Backspace)) || UWTextEntry.BackspacePressed)
             lbChanged |= mOArea.Backspace();
 
-        if (fAreaKey(lOKeyboard, Key.Delete))
-            lbChanged |= mOArea.Delete();
-
-        if (fAreaKey(lOKeyboard, Key.Enter) || fAreaKey(lOKeyboard, Key.NumpadEnter))
+        if ((lOKeyboard != null && (fAreaKey(lOKeyboard, Key.Enter) || fAreaKey(lOKeyboard, Key.NumpadEnter)))
+            || UWTextEntry.EnterPressed)
         {
             mOArea.NewLine();
             lbChanged = true;
         }
 
-        if (lOKeyboard.ctrlKey.isPressed && lOKeyboard.vKey.wasPressedThisFrame)
-            lbChanged |= mOArea.Paste(GUIUtility.systemCopyBuffer) > 0;
-
-        if (fAreaKey(lOKeyboard, Key.LeftArrow))
+        if (lOKeyboard != null)
         {
-            mOArea.Left();
-            lbChanged = true;
+            if (fAreaKey(lOKeyboard, Key.Delete))
+                lbChanged |= mOArea.Delete();
+
+            if (lOKeyboard.ctrlKey.isPressed && lOKeyboard.vKey.wasPressedThisFrame)
+                lbChanged |= mOArea.Paste(GUIUtility.systemCopyBuffer) > 0;
+
+            if (fAreaKey(lOKeyboard, Key.LeftArrow))
+            {
+                mOArea.Left();
+                lbChanged = true;
+            }
+
+            if (fAreaKey(lOKeyboard, Key.RightArrow))
+            {
+                mOArea.Right();
+                lbChanged = true;
+            }
+
+            if (fAreaKey(lOKeyboard, Key.UpArrow))
+                piVertical = -1;
+
+            if (fAreaKey(lOKeyboard, Key.DownArrow))
+                piVertical = 1;
+
+            pbHome = lOKeyboard.homeKey.wasPressedThisFrame;
+            pbEnd = lOKeyboard.endKey.wasPressedThisFrame;
         }
 
-        if (fAreaKey(lOKeyboard, Key.RightArrow))
-        {
-            mOArea.Right();
-            lbChanged = true;
-        }
-
-        if (fAreaKey(lOKeyboard, Key.UpArrow))
-            piVertical = -1;
-
-        if (fAreaKey(lOKeyboard, Key.DownArrow))
-            piVertical = 1;
-
-        pbHome = lOKeyboard.homeKey.wasPressedThisFrame;
-        pbEnd = lOKeyboard.endKey.wasPressedThisFrame;
-
-        // Where no text events come (Linux), the keys themselves - after Backspace (UWTextEntry).
+        // Where no text events come (Linux, Quest VR), the keys themselves - after Backspace (UWTextEntry).
         mOAreaEntry.ReadKeys();
 
         if (lbChanged || piVertical != 0 || pbHome || pbEnd)

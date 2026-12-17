@@ -111,6 +111,9 @@ public class UWPlayerLook : MonoBehaviour
 
     private void Update()
     {
+        if (UWVrMode.IsActive)
+            return;
+
         UWControlScheme.SchemeEnum leCurrent = mScheme.Current;
 
         // When the scheme changes, the view points straight ahead again - the free pitch of the

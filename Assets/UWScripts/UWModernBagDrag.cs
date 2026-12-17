@@ -502,6 +502,30 @@ internal sealed class UWModernBagDrag
         CancelUse();
     }
 
+    /// <summary>The waiting item in use-on-target mode, or null when none waits.</summary>
+    internal UWObject UseItem => mOUseItem;
+
+    /// <summary>VR entry point: applies the waiting use-mode item directly to the world target along the VR laser ray.</summary>
+    internal bool TryApplyUseOnWorld(UWInventoryModel pOInventory)
+    {
+        if (mOUseItem == null || pOInventory == null)
+            return false;
+
+        IUWModernInventory lOGame = UWModernUi.Session != null ? UWModernUi.Session.Inventory : null;
+
+        if (lOGame == null || !lOGame.CanUse)
+            return false;
+
+        UWObject lOUse = mOUseItem;
+        mOUseItem = null;
+        miUseClickFrame = Time.frameCount;
+
+        lOGame.UseOnWorld(lOUse, Vector2.zero);
+        pOInventory.ApplyCarriedLight();
+        CancelUse();
+        return true;
+    }
+
     // ------------------------------------------------- The picture on the pointer
 
     /// <summary>The thing's icon and count, made on the bags' canvas between the hover line and

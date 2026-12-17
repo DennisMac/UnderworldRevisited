@@ -150,14 +150,14 @@ public class UWWorldResolution : MonoBehaviour
     /// <summary>Whether the cameras need their post-processing for the nearest-neighbour
     /// upscaling now: the switch is on and the pipeline asset is there (UWRenderPathHost sets
     /// it on the player camera and the remote view).</summary>
-    public static bool ForcesPostProcessing => msInstance != null && msInstance.mOAsset != null && Enabled;
+    public static bool ForcesPostProcessing => !UWVrMode.IsActive && msInstance != null && msInstance.mOAsset != null && Enabled;
 
     private void LateUpdate()
     {
         if (mOAsset == null)
             return;
 
-        if (!Enabled)
+        if (!Enabled || UWVrMode.IsActive)
         {
             fSet(mfOriginalRenderScale, meOriginalFilter);
 

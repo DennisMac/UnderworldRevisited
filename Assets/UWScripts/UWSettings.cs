@@ -667,16 +667,40 @@ namespace UnderworldRevisited
         /// </summary>
         public static string[] GetCandidateGogPaths()
         {
-            return UWDataImport.Install.UWGogInstall.GetCandidateFolders(
-                Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor);
+            return GetCandidateGogPaths(Game);
         }
 
         /// <summary>The common folders of one game only (UWGogInstall.GetCandidateFolders with the game): the Game window's
         /// search for the running game's installations.</summary>
         public static string[] GetCandidateGogPaths(IUWGameProfile pOGame)
         {
-            return UWDataImport.Install.UWGogInstall.GetCandidateFolders(
+            List<string> lOQuest = UWQuestDataManager.GetCandidateFolders(pOGame);
+
+            if (Application.platform == RuntimePlatform.Android)
+                return lOQuest.ToArray();
+
+            string[] lsDesktop = UWDataImport.Install.UWGogInstall.GetCandidateFolders(
                 Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor, pOGame);
+
+            List<string> lOCombined = new List<string>(lOQuest.Count + lsDesktop.Length);
+            lOCombined.AddRange(lOQuest);
+
+            for (int i = 0; i < lsDesktop.Length; i++)
+            {
+                if (!lOCombined.Contains(lsDesktop[i]))
+                    lOCombined.Add(lsDesktop[i]);
+            }
+
+            return lOCombined.ToArray();
+        }
+
+        /// <summary>Clears cached installation discovery results (used after copying files via USB or Wi-Fi on Quest 3).</summary>
+        public static void ResetDiscoveryCache()
+        {
+            msResolved.Clear();
+            msOtherSaveInstallations.Clear();
+            mbCandidatesSearched = false;
+            msCandidateImage = null;
         }
 
         /// <summary>
@@ -787,7 +811,8 @@ namespace UnderworldRevisited
             if (ForceFirstRunSetup && string.IsNullOrEmpty(UWUserSettings.GogInstallPath))
                 return null;
 
-            string lsImage = UWDataImport.Install.UWGogInstall.FindImage(lsInstall);
+            string lsImage = UWDataImport.Install.UWGogInstall.FindImage(lsInstall)
+                ?? UWQuestDataManager.FindImageCaseInsensitive(lsInstall);
 
             return lsImage != null || !string.IsNullOrEmpty(lsInstall) ? lsImage : fFindImageInCandidates();
         }
@@ -805,7 +830,11 @@ namespace UnderworldRevisited
         /// image holds both games, the folder matters for the saves.</summary>
         public string FindGogImage(IUWGameProfile pOGame)
         {
-            return UWDataImport.Install.UWGogInstall.FindImage(fOwnFolder(pOGame)) ?? FindGogImage();
+            string lsOwn = fOwnFolder(pOGame);
+
+            return UWDataImport.Install.UWGogInstall.FindImage(lsOwn)
+                ?? UWQuestDataManager.FindImageCaseInsensitive(lsOwn)
+                ?? FindGogImage();
         }
 
         /// <summary>The folder chosen for the second game alone (the Game window, per user, 2026-10-31),
@@ -837,7 +866,8 @@ namespace UnderworldRevisited
 
             foreach (string lsCandidate in GetCandidateGogPaths())
             {
-                string lsImage = UWDataImport.Install.UWGogInstall.FindImage(lsCandidate);
+                string lsImage = UWDataImport.Install.UWGogInstall.FindImage(lsCandidate)
+                    ?? UWQuestDataManager.FindImageCaseInsensitive(lsCandidate);
 
                 if (lsImage != null)
                 {
@@ -892,7 +922,10 @@ namespace UnderworldRevisited
             if (ForceFirstRunSetup && string.IsNullOrEmpty(UWUserSettings.GogInstallPath))
                 return null;
 
-            string lsImage = UWDataImport.Install.UWGogInstall.FindImage(lsOwn) ?? UWDataImport.Install.UWGogInstall.FindImage(lsInstall);
+            string lsImage = UWDataImport.Install.UWGogInstall.FindImage(lsOwn)
+                ?? UWQuestDataManager.FindImageCaseInsensitive(lsOwn)
+                ?? UWDataImport.Install.UWGogInstall.FindImage(lsInstall)
+                ?? UWQuestDataManager.FindImageCaseInsensitive(lsInstall);
 
             if (lsImage == null && string.IsNullOrEmpty(lsInstall))
             {
@@ -910,6 +943,20 @@ namespace UnderworldRevisited
                 }
 
                 lsImage = fFindImageInCandidates();
+            }
+
+            // Fallback: check for an already-extracted DOS DATA folder copied into Quest GameFiles/UW1 or UW2.
+            if (lsImage == null && UWQuestDataManager.TryDetectGame(Game, out string lsQuestSource, out bool lbQuestIsImage))
+            {
+                if (lbQuestIsImage)
+                {
+                    lsImage = UWQuestDataManager.FindImageCaseInsensitive(lsQuestSource);
+                }
+                else if (IsValidDataPath(lsQuestSource))
+                {
+                    lOResolved.DataPath = lsQuestSource;
+                    return lOResolved.DataPath;
+                }
             }
 
             if (lsImage == null)

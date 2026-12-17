@@ -164,8 +164,11 @@ public sealed class UWPendingSpell
     {
         // The pickable thing first - behind a blood pool if need be -, else whatever the look
         // hits: a creature, a door (UWWorldPicker.Measurement.SpellTarget).
-        UWEntityInfo lOTarget = Camera.main != null
-            ? UWWorldPicker.Measure(Camera.main.ScreenPointToRay(pOAt)).SpellTarget
+        Ray? lORay = UWVrMode.TryGetWorldAimRay(out Ray lOVrRay)
+            ? lOVrRay
+            : (Camera.main != null ? Camera.main.ScreenPointToRay(pOAt) : (Ray?)null);
+        UWEntityInfo lOTarget = lORay.HasValue
+            ? UWWorldPicker.Measure(lORay.Value).SpellTarget
             : null;
 
         if (lOTarget == null)
@@ -254,7 +257,10 @@ public sealed class UWPendingSpell
         // A projectile flies towards the click (UWHudRunes.fAfterModernCast: it waits only
         // when cast with the pointer free); the classic scheme aims from the pointer in the view
         // window and leaves the ray unused (fLaunchSpellProjectile).
-        fLaunchSpellProjectile(Camera.main != null ? Camera.main.ScreenPointToRay(lOAt) : (Ray?)null);
+        Ray? lOProjectileRay = UWVrMode.TryGetWorldAimRay(out Ray lOVrRay)
+            ? lOVrRay
+            : (Camera.main != null ? Camera.main.ScreenPointToRay(lOAt) : (Ray?)null);
+        fLaunchSpellProjectile(lOProjectileRay);
 
         mOState.ForgetProjectile();
 

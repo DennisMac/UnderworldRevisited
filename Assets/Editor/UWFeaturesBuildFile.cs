@@ -21,6 +21,9 @@ public sealed class UWFeaturesBuildFile : IPostprocessBuildWithReport
 
     public void OnPostprocessBuild(BuildReport pOReport)
     {
+        if (pOReport.summary.platform == BuildTarget.Android)
+            return;
+
         string lsExecutable = pOReport.summary.outputPath;
 
         if (string.IsNullOrEmpty(lsExecutable))

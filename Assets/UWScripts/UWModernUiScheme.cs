@@ -86,6 +86,9 @@ public sealed class UWModernUiScheme : IUWUiScheme
     {
         get
         {
+            if (UWVrMode.IsActive)
+                return UWAttackKindSource.ViewPitch;
+
             return UWModernUi.Session != null && UWModernUi.Session.World.IsPointerFree && UWPointer.HasMouse
                 ? UWAttackKindSource.PointerThirdsOnScreen
                 : UWAttackKindSource.ViewPitch;

@@ -102,6 +102,9 @@ public static class UWWorldPicker
 
     public static Ray CrosshairRay(Camera pOCamera)
     {
+        if (UWVrMode.TryGetWorldAimRay(out Ray lOVrRay))
+            return lOVrRay;
+
         return pOCamera != null
             ? pOCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f))
             : new Ray(Vector3.zero, Vector3.forward);

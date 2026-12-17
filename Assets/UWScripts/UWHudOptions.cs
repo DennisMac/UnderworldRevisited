@@ -218,11 +218,6 @@ public sealed class UWHudOptions
             return true;
         }
 
-        UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
-
-        if (lOKeyboard == null)
-            return true;
-
         if (UWBack.Takes(UWBackOwner.ClassicSaveName))
         {
             fEndSaveName();
@@ -683,15 +678,14 @@ public sealed class UWHudOptions
         bool lbChooseByKey = false;
         UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
 
-        if (lOKeyboard != null && miSaveSlotTyping <= 0)
+        if (miSaveSlotTyping <= 0)
         {
-            if (UWBack.Takes(UWBackOwner.ClassicOptions))
+            if (UWBack.Takes(UWBackOwner.ClassicOptions) || UWVrMode.WasUiBackPressedThisFrame())
             {
                 fCloseOptionsMenu();
 
                 return true;
             }
-
         }
 
         // The help that has the keyboard (its notes typed, its manual read) and the setup bar's

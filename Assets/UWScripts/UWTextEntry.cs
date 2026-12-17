@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
@@ -80,21 +82,63 @@ public sealed class UWTextEntry
         return pcChar >= '0' && pcChar <= '9';
     }
 
+    /// <summary>Direct in-engine injection queue for VR on-screen typing (UWLetterGrid), independent of OS SendInput or window focus.</summary>
+    private static readonly Queue<char> msOInjectedChars = new Queue<char>();
+
+    /// <summary>The UWTextEntry that most recently began listening; only its End() clears msOInjectedChars so idle UI drawers (UWKitRows.Begin(false)) cannot wipe VR keystrokes.</summary>
+    private static UWTextEntry msOActiveEntry;
+
+    private static int msiInjectedBackspaceFrame = -1;
+
+    private static int msiInjectedEnterFrame = -1;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void fResetInjected()
+    {
+        msOInjectedChars.Clear();
+        msOActiveEntry = null;
+        msiInjectedBackspaceFrame = -1;
+        msiInjectedEnterFrame = -1;
+    }
+
+    /// <summary>Injects a typed character directly into the active UWTextEntry (drained by ReadKeys).</summary>
+    public static void InjectCharacter(char pcChar)
+    {
+        msOInjectedChars.Enqueue(pcChar);
+    }
+
+    /// <summary>Injects a Backspace press for the current frame.</summary>
+    public static void InjectBackspace()
+    {
+        msiInjectedBackspaceFrame = Time.frameCount;
+    }
+
+    /// <summary>Injects an Enter press for the current frame.</summary>
+    public static void InjectEnter()
+    {
+        msiInjectedEnterFrame = Time.frameCount;
+    }
+
+    private bool mbVrOpen;
+
     /// <summary>Whether the text events are hooked (between Begin and End); for Digits, between
     /// Begin and End.</summary>
-    public bool IsOpen => mbByKeyPlace ? mbKeyPlaceOpen : mOHooked != null;
+    public bool IsOpen => mbByKeyPlace ? mbKeyPlaceOpen : (mOHooked != null || mbVrOpen);
 
     /// <summary>Starts listening to the text events; a second call changes nothing. The key
     /// fallback hooks its own listener here too, so that a text event in the very next frame
     /// already tells it that the events work.</summary>
     public void Begin()
     {
+        msOActiveEntry = this;
+
         if (mbByKeyPlace)
         {
             mbKeyPlaceOpen = true;
             return;
         }
 
+        mbVrOpen = true;
         UWTypedKeys.Hook();
 
         if (mOHooked != null)
@@ -127,6 +171,13 @@ public sealed class UWTextEntry
     public void End()
     {
         mbKeyPlaceOpen = false;
+        mbVrOpen = false;
+
+        if (msOActiveEntry == this)
+        {
+            msOActiveEntry = null;
+            msOInjectedChars.Clear();
+        }
 
         if (mOHooked == null)
             return;
@@ -147,6 +198,9 @@ public sealed class UWTextEntry
     /// went down this frame, on the digit row or the keypad, once, from 0 to 9.</summary>
     public void ReadKeys()
     {
+        while (msOInjectedChars.Count > 0)
+            fOnTextInput(msOInjectedChars.Dequeue());
+
         if (mbByKeyPlace)
         {
             fReadDigitKeys();
@@ -243,11 +297,13 @@ public sealed class UWTextEntry
         }
     }
 
-    public static bool BackspacePressed => Keyboard.current != null && Keyboard.current.backspaceKey.wasPressedThisFrame;
+    public static bool BackspacePressed => (Keyboard.current != null && Keyboard.current.backspaceKey.wasPressedThisFrame)
+        || msiInjectedBackspaceFrame == Time.frameCount;
 
     /// <summary>Enter or the keypad's Enter went down this frame.</summary>
-    public static bool EnterPressed => Keyboard.current != null
-        && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame);
+    public static bool EnterPressed => (Keyboard.current != null
+        && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
+        || msiInjectedEnterFrame == Time.frameCount;
 
     // Escape: each text entry asks the Escape chain since cleanup step 7.5 (UWBack.Takes with its owner;
     // EscapePressed here until then), so that one press has one owner as before.

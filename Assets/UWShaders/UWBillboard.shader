@@ -70,7 +70,7 @@ Shader "UW/Billboard"
             HLSLPROGRAM
             #pragma vertex UWVertex
             #pragma fragment UWFragment
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma multi_compile_local _ _UW_OWN_TILE
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
@@ -121,6 +121,7 @@ Shader "UW/Billboard"
             {
                 float4 positionOS : POSITION;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -131,11 +132,16 @@ Shader "UW/Billboard"
                 float3 normalWS   : TEXCOORD2;
                 float  fogFactor  : TEXCOORD3;
                 float3 pivotWS    : TEXCOORD4;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings UWVertex(Attributes IN)
             {
                 Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 // Pivot of the object in the world.
                 float3 pivotWS = TransformObjectToWorld(float3(0, 0, 0));
@@ -144,8 +150,8 @@ Shader "UW/Billboard"
                 // PARALLEL TO THE SCREEN, as the original draws a sprite - a flat picture scaled by its
                 // distance (per user, 2026-09-28: sprites still stabbed through one another). Turned to the
                 // camera POSITION, two sprites close together stood at an angle and could cross.
-                float3 toCamera = UNITY_MATRIX_V[2].xyz;
-                toCamera.y = 0;
+                float3 viewBack = normalize(UNITY_MATRIX_V[2].xyz);
+                float3 toCamera = float3(viewBack.x, 0.0, viewBack.z);
 
                 float3 forward = normalize(toCamera + float3(0, 0, 1e-4));
 
@@ -175,14 +181,14 @@ Shader "UW/Billboard"
                 // AND ITS LEAN HELD AT THAT BOUND (per user 2026-10-29: looking up at a goblin in the modern
                 // scheme, his head came at the face): the picture leans with the view only up to sin 22.5
                 // degrees of horizontal lean; past it, it keeps that lean and the perspective does the rest.
-                float3 screenUp = normalize(cross(right, normalize(UNITY_MATRIX_V[2].xyz)));
+                float3 screenUp = normalize(cross(right, viewBack));
                 float3 screenLean = float3(screenUp.x, 0, screenUp.z);
                 float screenLeanLength = length(screenLean);
 
                 if (screenLeanLength > 0.3826834)
                     screenUp = float3(0, 0.9238795, 0) + screenLean * (0.3826834 / screenLeanLength);
 
-                float screenUpScale = max(UNITY_MATRIX_V[1].y, 0.9238795);
+                float screenUpScale = max(normalize(UNITY_MATRIX_V[1].xyz).y, 0.9238795);
                 OUT.positionCS = TransformWorldToHClip(pivotWS + right * IN.positionOS.x + screenUp * (IN.positionOS.y * screenUpScale));
 
                 // THE DEPTH BIAS MOVES ONLY THE DEPTH towards the camera, not the picture: the
@@ -190,7 +196,8 @@ Shader "UW/Billboard"
                 // stood _DepthBias units nearer (until 2026-10-12 the vertices themselves moved,
                 // and a large bias - the flash on a struck model - grew the picture).
                 float4 biasedCS = TransformWorldToHClip(positionWS + forward * _DepthBias);
-                OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
+                if (biasedCS.w > 1.0e-5 && OUT.positionCS.w > 1.0e-5)
+                    OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
                 OUT.normalWS = forward;
                 OUT.uv = TRANSFORM_TEX(IN.uv, _MainTex);
                 OUT.fogFactor = ComputeFogFactor(OUT.positionCS.z);
@@ -204,6 +211,8 @@ Shader "UW/Billboard"
             half4 UWFragment(Varyings IN) : SV_Target
             #endif
             {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UW_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
                 half4 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv);
 
                 clip(albedo.a - _Cutoff);
@@ -213,13 +222,13 @@ Shader "UW/Billboard"
                 albedo = UWSpriteFilterColour(TEXTURE2D_ARGS(_MainTex, sampler_MainTex), IN.uv, _MainTex_TexelSize, albedo);
 
                 #if defined(_UW_OWN_TILE)
-                if (UWOwnTileBehindRock(IN.positionWS, IN.pivotWS))
-                    discard;
+                outDepth = IN.positionCS.z;
 
                 // UNDER A BRIDGE'S DECK (per user 2026-11-19, UW1 SAVE3: a spider below a bridge showed through it in
                 // Remastered): the palette path's geometric rule (UWPainterUnderDeck) - the deck covers its whole tile.
-                if (UWPainterUnderDeck(IN.positionCS.xy, IN.pivotWS))
-                    discard;
+                bool lbHidden = UWOwnTileBehindRock(IN.positionWS, IN.pivotWS)
+                    || UWPainterUnderDeck(IN.positionCS.xy, IN.pivotWS);
+                clip(lbHidden ? -1.0 : 1.0);
 
                 // A model of its tile painted after it covers it where nearer: the true depth in the own-tile box.
                 outDepth = UWPainterModelAfterSprite(IN.pivotWS, _BigRadius, _KeyBonus, _ChainIndex)
@@ -353,7 +362,7 @@ Shader "UW/Billboard"
             HLSLPROGRAM
             #pragma vertex UWDepthVertex
             #pragma fragment UWDepthFragment
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma multi_compile_local _ _UW_OWN_TILE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -386,6 +395,7 @@ Shader "UW/Billboard"
             {
                 float4 positionOS : POSITION;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -394,18 +404,23 @@ Shader "UW/Billboard"
                 float2 uv         : TEXCOORD0;
                 float3 positionWS : TEXCOORD1;
                 float3 pivotWS    : TEXCOORD2;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings UWDepthVertex(Attributes IN)
             {
                 Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 float3 pivotWS = TransformObjectToWorld(float3(0, 0, 0));
                 // PARALLEL TO THE SCREEN, as the original draws a sprite - a flat picture scaled by its
                 // distance (per user, 2026-09-28: sprites still stabbed through one another). Turned to the
                 // camera POSITION, two sprites close together stood at an angle and could cross.
-                float3 toCamera = UNITY_MATRIX_V[2].xyz;
-                toCamera.y = 0;
+                float3 viewBack = normalize(UNITY_MATRIX_V[2].xyz);
+                float3 toCamera = float3(viewBack.x, 0.0, viewBack.z);
 
                 float3 forward = normalize(toCamera + float3(0, 0, 1e-4));
 
@@ -435,14 +450,14 @@ Shader "UW/Billboard"
                 // AND ITS LEAN HELD AT THAT BOUND (per user 2026-10-29: looking up at a goblin in the modern
                 // scheme, his head came at the face): the picture leans with the view only up to sin 22.5
                 // degrees of horizontal lean; past it, it keeps that lean and the perspective does the rest.
-                float3 screenUp = normalize(cross(right, normalize(UNITY_MATRIX_V[2].xyz)));
+                float3 screenUp = normalize(cross(right, viewBack));
                 float3 screenLean = float3(screenUp.x, 0, screenUp.z);
                 float screenLeanLength = length(screenLean);
 
                 if (screenLeanLength > 0.3826834)
                     screenUp = float3(0, 0.9238795, 0) + screenLean * (0.3826834 / screenLeanLength);
 
-                float screenUpScale = max(UNITY_MATRIX_V[1].y, 0.9238795);
+                float screenUpScale = max(normalize(UNITY_MATRIX_V[1].xyz).y, 0.9238795);
                 OUT.positionCS = TransformWorldToHClip(pivotWS + right * IN.positionOS.x + screenUp * (IN.positionOS.y * screenUpScale));
 
                 // THE DEPTH BIAS MOVES ONLY THE DEPTH towards the camera, not the picture: the
@@ -450,7 +465,8 @@ Shader "UW/Billboard"
                 // stood _DepthBias units nearer (until 2026-10-12 the vertices themselves moved,
                 // and a large bias - the flash on a struck model - grew the picture).
                 float4 biasedCS = TransformWorldToHClip(positionWS + forward * _DepthBias);
-                OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
+                if (biasedCS.w > 1.0e-5 && OUT.positionCS.w > 1.0e-5)
+                    OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
                 OUT.uv = TRANSFORM_TEX(IN.uv, _MainTex);
 
                 return OUT;
@@ -462,17 +478,19 @@ Shader "UW/Billboard"
             half4 UWDepthFragment(Varyings IN) : SV_Target
             #endif
             {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UW_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
                 half alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv).a;
                 clip(alpha - _Cutoff);
 
                 #if defined(_UW_OWN_TILE)
-                if (UWOwnTileBehindRock(IN.positionWS, IN.pivotWS))
-                    discard;
+                outDepth = IN.positionCS.z;
 
                 // UNDER A BRIDGE'S DECK (per user 2026-11-19, UW1 SAVE3: a spider below a bridge showed through it in
                 // Remastered): the palette path's geometric rule (UWPainterUnderDeck) - the deck covers its whole tile.
-                if (UWPainterUnderDeck(IN.positionCS.xy, IN.pivotWS))
-                    discard;
+                bool lbHidden = UWOwnTileBehindRock(IN.positionWS, IN.pivotWS)
+                    || UWPainterUnderDeck(IN.positionCS.xy, IN.pivotWS);
+                clip(lbHidden ? -1.0 : 1.0);
 
                 // A model of its tile painted after it covers it where nearer: the true depth in the own-tile box.
                 outDepth = UWPainterModelAfterSprite(IN.pivotWS, _BigRadius, _KeyBonus, _ChainIndex)

@@ -407,6 +407,32 @@ public class UWCharacterCreationScreen : MonoBehaviour
     /// </summary>
     private bool fFollowPress()
     {
+        if (UWVrMode.IsActive)
+        {
+            int liVrAnswer = fAnswerUnderPointer();
+
+            if (liVrAnswer >= 0)
+                fLight(liVrAnswer);
+
+            if (UWVrMode.WasUiBackPressedThisFrame())
+            {
+                fBack();
+                return true;
+            }
+
+            if (UWVrMode.WasUiConfirmPressedThisFrame())
+            {
+                int liChoose = liVrAnswer >= 0 ? liVrAnswer : miHover;
+
+                if (liChoose >= 0)
+                    fChoose(liChoose);
+
+                return true;
+            }
+
+            return false;
+        }
+
         if (!UWPointer.HasMouse)
             return false;
 
@@ -546,7 +572,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
         if (UWLetterGrid.IsShown != mbNameAboveGrid)
             fPlaceNameBox();
 
-        if (pOKeyboard == null)
+        if (pOKeyboard == null && !UWVrMode.IsActive)
             return;
 
         // ESCAPE ENDS THE NAME AS ENTER DOES (cleanup plan 2, U17, 2026-11-27; uw1 CHARGEN.C:637-641: pickopt returns the
@@ -557,7 +583,15 @@ public class UWCharacterCreationScreen : MonoBehaviour
             string lsTyped = msTyped.Trim();
 
             if (lsTyped.Length == 0)
+            {
+                if (UWVrMode.IsActive)
+                {
+                    fEndTyping();
+                    fBack();
+                }
+
                 return;
+            }
 
             fEndTyping();
             mOGeneration.SetName(lsTyped);

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Networking;
 using UWDataImport;
 using UWDataImport.Audio;
 using UWDataImport.UWData;
@@ -28,10 +29,61 @@ public class UWAudioMixer : MonoBehaviour
     /// could not start - then the AdLib.</summary>
     public UWMusicDeviceId MusicDevice => mOCore != null ? mOCore.MusicDevice : UWMusicDeviceId.AdLib;
 
+    private static string msResolvedSoundFontPath;
+
     /// <summary>The soundfont of the General MIDI music, cut from FluidR3_GM by
-    /// Tools/UWSoundFontTrim.</summary>
-    public static string GeneralMidiSoundFontPath =>
-        System.IO.Path.Combine(Application.streamingAssetsPath, "UWMusic", "UWGeneralMidi.sf2");
+    /// Tools/UWSoundFontTrim. On Android, StreamingAssets lives inside the APK archive, so the file
+    /// is extracted once into UWUserFolder/UWMusic/UWGeneralMidi.sf2 via UnityWebRequest.</summary>
+    public static string GeneralMidiSoundFontPath
+    {
+        get
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!string.IsNullOrEmpty(msResolvedSoundFontPath) && System.IO.File.Exists(msResolvedSoundFontPath))
+                return msResolvedSoundFontPath;
+
+            string lsTargetDir = UWUserFolder.Combine("UWMusic");
+            string lsTargetPath = System.IO.Path.Combine(lsTargetDir, "UWGeneralMidi.sf2");
+
+            if (System.IO.File.Exists(lsTargetPath) && new System.IO.FileInfo(lsTargetPath).Length > 0)
+            {
+                msResolvedSoundFontPath = lsTargetPath;
+                return msResolvedSoundFontPath;
+            }
+
+            try
+            {
+                string lsSrcUrl = System.IO.Path.Combine(Application.streamingAssetsPath, "UWMusic", "UWGeneralMidi.sf2");
+                using (UnityWebRequest lOReq = UnityWebRequest.Get(lsSrcUrl))
+                {
+                    UnityWebRequestAsyncOperation lOOp = lOReq.SendWebRequest();
+
+                    while (!lOOp.isDone)
+                        System.Threading.Thread.Sleep(2);
+
+                    if (lOReq.result == UnityWebRequest.Result.Success && lOReq.downloadHandler != null && lOReq.downloadHandler.data != null)
+                    {
+                        System.IO.Directory.CreateDirectory(lsTargetDir);
+                        System.IO.File.WriteAllBytes(lsTargetPath, lOReq.downloadHandler.data);
+                        msResolvedSoundFontPath = lsTargetPath;
+                        Debug.Log("[UWAudioMixer] Extracted Android SoundFont to " + lsTargetPath);
+                        return msResolvedSoundFontPath;
+                    }
+
+                    Debug.LogWarning("[UWAudioMixer] Could not extract Android SoundFont (" + lOReq.error + "); falling back to AdLib.");
+                }
+            }
+            catch (System.Exception lOError)
+            {
+                Debug.LogWarning("[UWAudioMixer] Android SoundFont extraction error: " + lOError.Message);
+            }
+
+            return lsTargetPath;
+#else
+            return System.IO.Path.Combine(Application.streamingAssetsPath, "UWMusic", "UWGeneralMidi.sf2");
+#endif
+        }
+    }
 
     public static bool IsGeneralMidiAvailable => System.IO.File.Exists(GeneralMidiSoundFontPath);
 

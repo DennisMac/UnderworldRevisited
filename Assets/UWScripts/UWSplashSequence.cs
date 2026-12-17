@@ -232,15 +232,8 @@ public sealed class UWSplashSequence
             return;
         }
 
-        // THE SECOND GAME'S INTRODUCTION WITHOUT A SAVE (real_start's do_intro_scene(1), MAINMENU.C:65): after the
-        // title, cutscenes 0 and 1, before the menu (UW2 plan phase 5 part D). Part of the opening, as the first
-        // game's intro is.
-        if (lbAtStartup && fIsUw2 && !UWMainMenu.AnyUw2Save)
-        {
-            mOPlayer.PlayCutscene(IntroductionCutscene, () => mOPlayer.PlayCutscene(IntroductionSecondCutscene));
-
-            return;
-        }
+        // Go directly to the main menu for both games (players can still watch the UW2 introduction
+        // anytime via the Introduction button on the main menu).
 
         // THE GAME MUST NOT FLASH UP between the title and the main menu (per user,
         // 2026-09-22). The menu only appears in its own Update, a frame later - so black goes up

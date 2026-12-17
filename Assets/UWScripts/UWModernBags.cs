@@ -508,6 +508,15 @@ public class UWModernBags : MonoBehaviour, IUWModernClosable
     /// <summary>Whether the bags' use mode waits for its target (UWModernBagDrag).</summary>
     public bool IsUsing => Drag.IsUsing;
 
+    /// <summary>The item currently waiting in use-on-target mode, or null.</summary>
+    public UWObject UsingItem => Drag.UseItem;
+
+    /// <summary>Applies the waiting use-on-target item directly along the VR world aim ray.</summary>
+    public bool TryApplyUseOnWorld()
+    {
+        return Drag.TryApplyUseOnWorld(fInventory());
+    }
+
     /// <summary>Whether the bags draw the pointer's thing this frame (LateUpdate, UWModernBagDrag.LayoutPointerItem): shown,
     /// not hidden with the interface, taking clicks, a mouse there and a thing on the pointer or in the use mode. Asked
     /// when a game sets its pointer earlier in the same frame, so that it does not put the thing on it as well.</summary>

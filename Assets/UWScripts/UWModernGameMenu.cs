@@ -202,7 +202,17 @@ public class UWModernGameMenu
     /// onto its first button when the pad was used last.</summary>
     public void StepByPad()
     {
-        if (!IsOpen || mePage == PageEnum.Layout || UWSetupMenu.HasOpenPanel)
+        if (IsOpen && !UWSetupMenu.HasOpenPanel && !UWLetterGrid.IsShown && UWVrMode.WasUiBackPressedThisFrame())
+        {
+            if (mePage == PageEnum.SaveName)
+                mePage = PageEnum.Save;
+            else
+                ToggleMenu();
+
+            return;
+        }
+
+        if (!IsOpen || mePage == PageEnum.Layout || mePage == PageEnum.SaveName || UWSetupMenu.HasOpenPanel)
         {
             meSteppedPage = PageEnum.Closed;
             return;
@@ -633,6 +643,10 @@ public class UWModernGameMenu
 
         if (fKitButton(UWText.T("menu.cancel")))
             mePage = PageEnum.Save;
+
+        // In VR, keep the save-name field focused if the user clicked empty menu background outside Save/Cancel.
+        if (UWVrMode.IsActive && mePage == PageEnum.SaveName && !mOKit.FieldHasKeys(NameField) && !UWPointer.LeftHeld && !UWPointer.LeftPressed)
+            mbFocusName = true;
     }
 
     /// <summary>

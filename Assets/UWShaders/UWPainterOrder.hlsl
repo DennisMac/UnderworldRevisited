@@ -54,7 +54,7 @@
 // a quarter turn clockwise from it (PositionCamera_seg031_396, tables 444 and 446).
 void UWPainterAxes(out float2 pAhead, out float2 pRight)
 {
-    float3 lForward = -UNITY_MATRIX_V[2].xyz;
+    float3 lForward = -UWStereoViewBack();
 
     pAhead = abs(lForward.x) >= abs(lForward.z) ? float2(lForward.x >= 0.0 ? 1.0 : -1.0, 0.0)
         : float2(0.0, lForward.z >= 0.0 ? 1.0 : -1.0);
@@ -77,7 +77,7 @@ float UWPainterPlace(float2 pTile, float pfPart)
 
     UWPainterAxes(lAhead, lRight);
 
-    float2 lOffset = pTile - UWPainterTileOf(_WorldSpaceCameraPos.xz);
+    float2 lOffset = pTile - UWPainterTileOf(UWStereoHeadPos().xz);
     float lfRow = clamp(dot(lOffset, lAhead), UW_PAINTER_ROW_FIRST, UW_PAINTER_ROW_LAST);
     float lfColumn = clamp(dot(lOffset, lRight), -16.0, 16.0);
 
@@ -104,7 +104,7 @@ float UWPainterDepth(float2 pTile, float pfPart, float pfFraction)
 // Nearer is painted later among pieces of one part: the fraction from the true distance.
 float UWPainterNearness(float3 pPositionWS)
 {
-    return saturate(1.0 - (distance(pPositionWS, _WorldSpaceCameraPos) / 4096.0));
+    return saturate(1.0 - (distance(pPositionWS, UWStereoCameraPos()) / 4096.0));
 }
 
 // The faces of ONE object (a 3D model, a door, a bridge) among themselves: by their true distance
@@ -112,7 +112,9 @@ float UWPainterNearness(float3 pPositionWS)
 // its back inside the object's one place.
 float UWPainterObjectFraction(float3 pPivotWS, float3 pPositionWS)
 {
-    return saturate(0.5 + ((distance(pPivotWS, _WorldSpaceCameraPos) - distance(pPositionWS, _WorldSpaceCameraPos)) / 128.0));
+    float3 lEye = UWStereoCameraPos();
+
+    return saturate(0.5 + ((distance(pPivotWS, lEye) - distance(pPositionWS, lEye)) / 128.0));
 }
 
 // A face of the level: its tile and kind from UV channel 1, the wall's side from its normal.
@@ -156,7 +158,7 @@ void UWPainterObjectPlace(float3 pPivotWS, float pfBigRadius, float pfKeyBonus, 
     UWPainterAxes(lAhead, lRight);
 
     float2 lTile = UWPainterTileOf(pPivotWS.xz);
-    float2 lEyeTile = UWPainterTileOf(_WorldSpaceCameraPos.xz);
+    float2 lEyeTile = UWPainterTileOf(UWStereoHeadPos().xz);
     float2 lCorner = (lTile * UW_PAINTER_TILE_SIZE) - (UW_PAINTER_TILE_SIZE * 0.5);
     float2 lLocal = saturate((pPivotWS.xz - lCorner) / UW_PAINTER_TILE_SIZE);
 
@@ -237,7 +239,7 @@ float UWPainterTileOrder(float2 pTile)
 
     UWPainterAxes(lAhead, lRight);
 
-    float2 lOffset = pTile - UWPainterTileOf(_WorldSpaceCameraPos.xz);
+    float2 lOffset = pTile - UWPainterTileOf(UWStereoHeadPos().xz);
     float lfRow = clamp(dot(lOffset, lAhead), UW_PAINTER_ROW_FIRST, UW_PAINTER_ROW_LAST);
     float lfColumn = clamp(dot(lOffset, lRight), -16.0, 16.0);
     float lfColumnOrder = lfColumn == 0.0 ? 32.0 : (lfColumn < 0.0 ? 16.0 + lfColumn : 32.0 - lfColumn);
@@ -267,8 +269,9 @@ bool UWPainterBeyondDoor(float2 pTile, float3 pPointWS)
         return false;
 
     // g: 1 the door plane lies across X, 0 across Z, 2 a bridge's deck across Y (UWOwnTile).
+    float3 lEyePos = UWStereoCameraPos();
     float lfPoint = lDoor.g > 1.5 ? pPointWS.y : (lDoor.g > 0.5 ? pPointWS.x : pPointWS.z);
-    float lfEye = lDoor.g > 1.5 ? _WorldSpaceCameraPos.y : (lDoor.g > 0.5 ? _WorldSpaceCameraPos.x : _WorldSpaceCameraPos.z);
+    float lfEye = lDoor.g > 1.5 ? lEyePos.y : (lDoor.g > 0.5 ? lEyePos.x : lEyePos.z);
 
     return (lfPoint - lDoor.b) * (lfEye - lDoor.b) < 0.0;
 }
@@ -280,58 +283,63 @@ bool UWPainterBeyondDoor(float2 pTile, float3 pPointWS)
 // its pixel's ray crosses the deck inside the sprite's tile.
 bool UWPainterUnderDeck(float2 pPixel, float3 pPivotWS)
 {
+    // Read stereo eye position and view forward once up front with constant eye selection so DX11
+    // FXC compiles Single-Pass Instanced stereo cleanly without X8000 bytecode errors.
+    float3 lEye = UWStereoCameraPos();
+    float3 lAhead = normalize(-UWStereoViewBack());
+    bool lbUnder = false;
+
     // The pivot's own tile, not the one a big creature is handed to.
     float2 lTile = UWPainterTileOf(pPivotWS.xz);
 
-    if (_UWDoorPlanesReady < 0.5 || any(lTile < 0.0) || any(lTile > 63.0))
-        return false;
-
-    float4 lPlane = LOAD_TEXTURE2D(_UWDoorPlanes, int2(lTile));
-
-    if (lPlane.r < 0.5 || lPlane.g < 1.5)
-        return false;
-
-    if ((pPivotWS.y - lPlane.b) * (_WorldSpaceCameraPos.y - lPlane.b) >= 0.0)
-        return false;
-
-    // Any point of the pixel's ray will do.
-    #if UNITY_REVERSED_Z
-    float lfAnyDepth = 0.5;
-    #else
-    float lfAnyDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, 0.5);
-    #endif
-
-    float3 lRay = ComputeWorldSpacePosition(pPixel / _ScaledScreenParams.xy, lfAnyDepth, UNITY_MATRIX_I_VP)
-        - _WorldSpaceCameraPos;
-
-    // THROUGH THE DECK (per user 2026-11-22, UW1 level 6: from some five squares away the tip of the Wine of Compassion
-    // showed above its plate, and the label named it; the original shows nothing there). The bottle is a little taller
-    // than its pit is deep, so at its own depth the tip stands about a unit and a half above the deck, and at a flat
-    // angle its ray meets the deck beyond the tile. The original paints what lies under a bridge before the bridge
-    // (GAMESORT.C z_part) and nothing of it shows: a pixel of such a sprite on the eye's side of the deck, at the
-    // sprite's own depth and inside its tile, is covered too.
-    float3 lAhead = -UNITY_MATRIX_V[2].xyz;
-    float lfRayAhead = dot(lRay, lAhead);
-
-    if (lfRayAhead > 1.0e-5)
+    if (_UWDoorPlanesReady >= 0.5 && all(lTile >= 0.0) && all(lTile <= 63.0))
     {
-        float3 lAtSprite = _WorldSpaceCameraPos + (lRay * (dot(pPivotWS - _WorldSpaceCameraPos, lAhead) / lfRayAhead));
+        float4 lPlane = LOAD_TEXTURE2D(_UWDoorPlanes, int2(lTile));
 
-        if ((lAtSprite.y - lPlane.b) * (_WorldSpaceCameraPos.y - lPlane.b) > 0.0 && all(UWPainterTileOf(lAtSprite.xz) == lTile))
-            return true;
+        if (lPlane.r >= 0.5 && lPlane.g >= 1.5 && (pPivotWS.y - lPlane.b) * (lEye.y - lPlane.b) < 0.0)
+        {
+            // Any point of the pixel's ray will do.
+            #if UNITY_REVERSED_Z
+            float lfAnyDepth = 0.5;
+            #else
+            float lfAnyDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, 0.5);
+            #endif
+
+            float3 lRay = ComputeWorldSpacePosition(pPixel / _ScaledScreenParams.xy, lfAnyDepth, UWStereoMatrixInvVP())
+                - lEye;
+
+            // THROUGH THE DECK (per user 2026-11-22, UW1 level 6: from some five squares away the tip of the Wine of Compassion
+            // showed above its plate, and the label named it; the original shows nothing there). The bottle is a little taller
+            // than its pit is deep, so at its own depth the tip stands about a unit and a half above the deck, and at a flat
+            // angle its ray meets the deck beyond the tile. The original paints what lies under a bridge before the bridge
+            // (GAMESORT.C z_part) and nothing of it shows: a pixel of such a sprite on the eye's side of the deck, at the
+            // sprite's own depth and inside its tile, is covered too.
+            float lfRayAhead = dot(lRay, lAhead);
+
+            if (lfRayAhead > 1.0e-5)
+            {
+                float3 lAtSprite = lEye + (lRay * (dot(pPivotWS - lEye, lAhead) / lfRayAhead));
+
+                if ((lAtSprite.y - lPlane.b) * (lEye.y - lPlane.b) > 0.0 && all(UWPainterTileOf(lAtSprite.xz) == lTile))
+                    lbUnder = true;
+            }
+
+            if (!lbUnder && abs(lRay.y) >= 1.0e-5)
+            {
+                float lfAlong = (lPlane.b - lEye.y) / lRay.y;
+
+                if (lfAlong > 0.0)
+                {
+                    float2 lCross = lEye.xz + (lRay.xz * lfAlong);
+
+                    if (all(UWPainterTileOf(lCross) == lTile))
+                        lbUnder = true;
+                }
+            }
+        }
     }
 
-    if (abs(lRay.y) < 1.0e-5)
-        return false;
-
-    float lfAlong = (lPlane.b - _WorldSpaceCameraPos.y) / lRay.y;
-
-    if (lfAlong <= 0.0)
-        return false;
-
-    float2 lCross = _WorldSpaceCameraPos.xz + (lRay.xz * lfAlong);
-
-    return all(UWPainterTileOf(lCross) == lTile);
+    return lbUnder;
 }
 
 // THE TILES THE ORIGINAL DRAWS (per user, 2026-10-06: at a diagonal view things flashed through a
@@ -525,7 +533,7 @@ bool UWPainterInnerHasModel(float2 pTile)
 
     UWPainterAxes(lAhead, lRight);
 
-    float lfColumn = dot(pTile - UWPainterTileOf(_WorldSpaceCameraPos.xz), lRight);
+    float lfColumn = dot(pTile - UWPainterTileOf(UWStereoHeadPos().xz), lRight);
     float2 lInward = -lRight * sign(lfColumn);
 
     // Up to three columns in (per user the same day: a guard in the throne room two columns outside the pillars), as far
@@ -568,6 +576,7 @@ bool UWPainterModelAround(float2 pTile)
 // the true depth lets the leaf and the frame decide, as a model painted after it does.
 bool UWPainterBeyondOwnDoor(float3 pPivotWS)
 {
+    float3 lEye = UWStereoCameraPos();
     float2 lOwn = UWPainterTileOf(pPivotWS.xz);
 
     if (_UWDoorPlanesReady < 0.5 || any(lOwn < 0.0) || any(lOwn > 63.0))
@@ -579,7 +588,7 @@ bool UWPainterBeyondOwnDoor(float3 pPivotWS)
     if (lDoor.r < 0.5 || lDoor.g > 1.5)
         return false;
 
-    float lfEye = lDoor.g > 0.5 ? _WorldSpaceCameraPos.x : _WorldSpaceCameraPos.z;
+    float lfEye = lDoor.g > 0.5 ? lEye.x : lEye.z;
     float lfPivot = lDoor.g > 0.5 ? pPivotWS.x : pPivotWS.z;
 
     return (lfEye - lDoor.b) * (lfPivot - lDoor.b) < 0.0;
@@ -640,7 +649,8 @@ bool UWPainterSpriteVisible(float2 pPixel, float2 pSpriteTile, float3 pPivotWS, 
     lfDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, lfDepth);
     #endif
 
-    float3 lSurface = ComputeWorldSpacePosition(pPixel / _ScaledScreenParams.xy, lfDepth, UNITY_MATRIX_I_VP);
+    float3 lEye = UWStereoCameraPos();
+    float3 lSurface = ComputeWorldSpacePosition(pPixel / _ScaledScreenParams.xy, lfDepth, UWStereoMatrixInvVP());
 
     // THE OBJECT THE SPRITE STANDS IN (pfNearer > 0): a surface no farther from the sprite's own
     // depth than its bias is that object - the struck door, chest or barrel under a flash, the
@@ -650,14 +660,14 @@ bool UWPainterSpriteVisible(float2 pPixel, float2 pSpriteTile, float3 pPivotWS, 
     // looking left the left half was right, the right half still flickered).
     if (pfNearer > 0.0)
     {
-        float3 lAhead = -UNITY_MATRIX_V[2].xyz;
-        float lfGap = dot(lSurface - _WorldSpaceCameraPos, lAhead) - dot(pPivotWS - _WorldSpaceCameraPos, lAhead);
+        float3 lAhead = normalize(-UWStereoViewBack());
+        float lfGap = dot(lSurface - lEye, lAhead) - dot(pPivotWS - lEye, lAhead);
 
         if (abs(lfGap) <= pfNearer + 1.0)
             return true;
     }
 
-    float3 lNudged = lSurface + (normalize(_WorldSpaceCameraPos - lSurface) * 0.5);
+    float3 lNudged = lSurface + (normalize(lEye - lSurface) * 0.5);
     float lfSpriteOrder = UWPainterTileOrder(pSpriteTile);
     float lfSurfaceOrder = UWPainterTileOrder(UWPainterTileOf(lNudged.xz));
 
@@ -670,9 +680,9 @@ bool UWPainterSpriteVisible(float2 pPixel, float2 pSpriteTile, float3 pPivotWS, 
             || (UWPainterTileHasModel(pSpriteTile)
                 && UWPainterModelPaintsAfter(pSpriteTile, lSurface, UWPainterPlace(pSpriteTile, pfSpritePart), pfSpriteChain))))
     {
-        float3 lForward = -UNITY_MATRIX_V[2].xyz;
+        float3 lForward = normalize(-UWStereoViewBack());
 
-        return dot(lSurface - _WorldSpaceCameraPos, lForward) >= dot(pPivotWS - _WorldSpaceCameraPos, lForward) - 1.0 - pfNearer;
+        return dot(lSurface - lEye, lForward) >= dot(pPivotWS - lEye, lForward) - 1.0 - pfNearer;
     }
 
     return lfSpriteOrder >= lfSurfaceOrder;
@@ -701,14 +711,15 @@ bool UWPainterSpriteVisibleTrue(float2 pPixel, float2 pSpriteTile, float3 pPivot
     lfDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, lfDepth);
     #endif
 
-    float3 lSurface = ComputeWorldSpacePosition(pPixel / _ScaledScreenParams.xy, lfDepth, UNITY_MATRIX_I_VP);
-    float3 lNudged = lSurface + (normalize(_WorldSpaceCameraPos - lSurface) * 0.5);
+    float3 lEye = UWStereoCameraPos();
+    float3 lSurface = ComputeWorldSpacePosition(pPixel / _ScaledScreenParams.xy, lfDepth, UWStereoMatrixInvVP());
+    float3 lNudged = lSurface + (normalize(lEye - lSurface) * 0.5);
 
     // The object the sprite stands in - see UWPainterSpriteVisible.
     if (pfNearer > 0.0)
     {
-        float3 lAhead = -UNITY_MATRIX_V[2].xyz;
-        float lfGap = dot(lSurface - _WorldSpaceCameraPos, lAhead) - dot(pPivotWS - _WorldSpaceCameraPos, lAhead);
+        float3 lAhead = normalize(-UWStereoViewBack());
+        float lfGap = dot(lSurface - lEye, lAhead) - dot(pPivotWS - lEye, lAhead);
 
         if (abs(lfGap) <= pfNearer + 1.0)
             return true;
@@ -717,9 +728,9 @@ bool UWPainterSpriteVisibleTrue(float2 pPixel, float2 pSpriteTile, float3 pPivot
     if (all(UWPainterTileOf(lNudged.xz) == UWPainterTileOf(pPivotWS.xz)) || all(UWPainterTileOf(lNudged.xz) == pSpriteTile))
         return true;
 
-    float3 lForward = -UNITY_MATRIX_V[2].xyz;
+    float3 lForward = normalize(-UWStereoViewBack());
 
-    return dot(lSurface - _WorldSpaceCameraPos, lForward) >= dot(pPositionWS - _WorldSpaceCameraPos, lForward) - 1.0 - pfNearer;
+    return dot(lSurface - lEye, lForward) >= dot(pPositionWS - lEye, lForward) - 1.0 - pfNearer;
 }
 
 // The sprites among themselves still by the painter's order, written into a band in front of all

@@ -253,6 +253,11 @@ public class UWMainMenu : MonoBehaviour
     /// <summary>The title picture inside mOSwitchFrame.</summary>
     private RawImage mOSwitchPicture;
 
+    /// <summary>The caption strip inside mOSwitchFrame so the switch button clearly names Underworld 1 / Underworld 2.</summary>
+    private Image mOSwitchLabelBg;
+
+    private Text mOSwitchLabel;
+
     /// <summary>The name as text, where the picture cannot be read.</summary>
     private Text mOSwitch;
 
@@ -261,10 +266,13 @@ public class UWMainMenu : MonoBehaviour
 
     private IUWGameProfile mOSwitchTo;
 
-    /// <summary>The picture's size in the frame's units (the original's pixels): 320x200 over 6.67.</summary>
-    private const float SwitchPictureWidth = 48f;
+    /// <summary>The picture's size in the frame's units (the original's pixels): 320x200 aspect ratio.</summary>
+    private const float SwitchPictureWidth = 56f;
 
-    private const float SwitchPictureHeight = 30f;
+    private const float SwitchPictureHeight = 35f;
+
+    /// <summary>Height of the caption bar beneath the title picture inside mOSwitchFrame.</summary>
+    private const float SwitchLabelHeight = 11f;
 
     /// <summary>The frame around it, in the frame's units.</summary>
     private const float SwitchFrameWidth = 1f;
@@ -274,7 +282,12 @@ public class UWMainMenu : MonoBehaviour
 
     private const float SwitchBottom = 2f;
 
-    private static readonly Color SwitchFrameColour = new Color32(0x14, 0x14, 0x14, 0xFF);
+    private static readonly Color SwitchFrameColour = new Color32(0x8A, 0x72, 0x48, 0xFF);
+
+    private static readonly Color SwitchLabelBgColour = new Color(0.08f, 0.06f, 0.04f, 0.94f);
+
+    /// <summary>Caption size inside the switch button, in the frame's units.</summary>
+    private const int SwitchLabelFontSize = 6;
 
     /// <summary>The text's size in the frame's units, a step above the version's so it is seen.</summary>
     private const int SwitchFontSize = 8;
@@ -481,6 +494,9 @@ public class UWMainMenu : MonoBehaviour
                 return;
 
             case Mode.Buttons:
+                if (Time.frameCount == miStartFrame)
+                    return;
+
                 if (fUpdateVersionLine())
                     return;
 
@@ -504,6 +520,7 @@ public class UWMainMenu : MonoBehaviour
                 return;
 
             case Mode.ScreenOnly:
+                fUpdateSwitchLine();
                 return;
         }
     }
@@ -523,6 +540,9 @@ public class UWMainMenu : MonoBehaviour
         mOCanvas = UWScreenUi.CreateCanvas(transform, "UW Main Menu", UWUiSorting.MainMenu, out mOFrame);
         mOBackground = UWUiKit.CreateRawImageAt(mOFrame, "Title Screen", 0, 0);
         UWScreenUi.SetTexture(mOBackground, pOScreen);
+        fCreateSwitchWidgets();
+        fShowSwitch(true);
+        UWVrMode.RegisterCanvas(mOCanvas);
         mOCanvas.gameObject.SetActive(true);
 
         UWSetupMenu.EnsureForMainMenu(null);
@@ -696,6 +716,9 @@ public class UWMainMenu : MonoBehaviour
         string lsTitle = mOSwitchTo.Title;
         int liColon = lsTitle.IndexOf(':');
         string lsName = liColon > 0 ? lsTitle.Substring(0, liColon) : lsTitle;
+        string lsShortLabel = mOSwitchTo.Game == UWGame.Uw1 ? "< Underworld 1" : "Underworld 2 >";
+        float lfFactor = UWClassicScreen.HorizontalPixelFactor;
+        float lfUnsqueezeX = lfFactor > 0f ? 1f / lfFactor : 1f;
         Texture2D lOPicture = fTitlePicture(mOSwitchTo);
 
         if (lOPicture != null)
@@ -703,21 +726,49 @@ public class UWMainMenu : MonoBehaviour
             SwitchLine = "title picture of " + lsName;
             mOSwitchPicture.texture = lOPicture;
             mOSwitchPicture.enabled = true;
+            mOSwitchPicture.gameObject.SetActive(true);
+
+            mOSwitchLabel.text = lsShortLabel;
+            mOSwitchLabel.rectTransform.localScale = new Vector3(lfUnsqueezeX, 1f, 1f);
+            float lfLabelTextW = mOSwitchLabel.preferredWidth * lfUnsqueezeX;
+            float lfInnerW = Mathf.Max(SwitchPictureWidth, lfLabelTextW + 6f);
+            float lfTotalW = lfInnerW + (2f * SwitchFrameWidth);
+            float lfTotalH = SwitchPictureHeight + SwitchLabelHeight + (2f * SwitchFrameWidth);
+
+            mOSwitchFrame.rectTransform.sizeDelta = new Vector2(lfTotalW, lfTotalH);
+            mOSwitchPicture.rectTransform.anchoredPosition = new Vector2(SwitchFrameWidth + ((lfInnerW - SwitchPictureWidth) * 0.5f),
+                SwitchFrameWidth + SwitchLabelHeight);
+            mOSwitchPicture.rectTransform.sizeDelta = new Vector2(SwitchPictureWidth, SwitchPictureHeight);
+            mOSwitchLabelBg.rectTransform.anchoredPosition = new Vector2(SwitchFrameWidth, SwitchFrameWidth);
+            mOSwitchLabelBg.rectTransform.sizeDelta = new Vector2(lfInnerW, SwitchLabelHeight);
+            mOSwitchLabel.rectTransform.sizeDelta = new Vector2(lfInnerW / lfUnsqueezeX, SwitchLabelHeight);
+
             mOSwitchShown = mOSwitchFrame;
             mOSwitch.gameObject.SetActive(false);
             mOSwitchFrame.gameObject.SetActive(true);
         }
         else
         {
-            float lfFactor = UWClassicScreen.HorizontalPixelFactor;
-
             SwitchLine = "> " + lsName;
-            mOSwitch.text = SwitchLine;
-            mOSwitch.rectTransform.localScale = new Vector3(lfFactor > 0f ? 1f / lfFactor : 1f, 1f, 1f);
-            mOSwitch.rectTransform.sizeDelta = new Vector2(mOSwitch.preferredWidth, mOSwitch.preferredHeight);
-            mOSwitchShown = mOSwitch;
-            mOSwitchFrame.gameObject.SetActive(false);
-            mOSwitch.gameObject.SetActive(true);
+            mOSwitchPicture.enabled = false;
+            mOSwitchPicture.gameObject.SetActive(false);
+
+            mOSwitchLabel.text = lsShortLabel;
+            mOSwitchLabel.rectTransform.localScale = new Vector3(lfUnsqueezeX, 1f, 1f);
+            float lfLabelTextW = mOSwitchLabel.preferredWidth * lfUnsqueezeX;
+            float lfInnerW = Mathf.Max(SwitchPictureWidth, lfLabelTextW + 8f);
+            float lfInnerH = SwitchLabelHeight + 4f;
+            float lfTotalW = lfInnerW + (2f * SwitchFrameWidth);
+            float lfTotalH = lfInnerH + (2f * SwitchFrameWidth);
+
+            mOSwitchFrame.rectTransform.sizeDelta = new Vector2(lfTotalW, lfTotalH);
+            mOSwitchLabelBg.rectTransform.anchoredPosition = new Vector2(SwitchFrameWidth, SwitchFrameWidth);
+            mOSwitchLabelBg.rectTransform.sizeDelta = new Vector2(lfInnerW, lfInnerH);
+            mOSwitchLabel.rectTransform.sizeDelta = new Vector2(lfInnerW / lfUnsqueezeX, lfInnerH);
+
+            mOSwitchShown = mOSwitchFrame;
+            mOSwitch.gameObject.SetActive(false);
+            mOSwitchFrame.gameObject.SetActive(true);
         }
 
         fLightSwitch(false);
@@ -727,9 +778,16 @@ public class UWMainMenu : MonoBehaviour
     private void fLightSwitch(bool pbLit)
     {
         if (mOSwitchShown == mOSwitchFrame)
+        {
             mOSwitchFrame.color = pbLit ? SwitchLitColour : SwitchFrameColour;
+
+            if (mOSwitchLabel != null)
+                mOSwitchLabel.color = pbLit ? SwitchLitColour : SwitchColour;
+        }
         else
+        {
             mOSwitch.color = pbLit ? SwitchLitColour : SwitchColour;
+        }
     }
 
     /// <summary>The game's title picture (CS011 page 1, its last frame before the loop back, by its own palette), read
@@ -796,12 +854,12 @@ public class UWMainMenu : MonoBehaviour
         if (mOSwitchShown == null || mOSwitchTo == null || !mOSwitchShown.gameObject.activeInHierarchy)
             return false;
 
-        bool lbOver = UWPointer.HasMouse
-            && RectTransformUtility.RectangleContainsScreenPoint(mOSwitchShown.rectTransform, UWPointer.Position, null);
+        bool lbOver = (UWPointer.HasMouse || UWVrMode.IsActive)
+            && RectTransformUtility.RectangleContainsScreenPoint(mOSwitchShown.rectTransform, UWPointer.Position, UWVrMode.UiCamera);
 
         fLightSwitch(lbOver);
 
-        if (!lbOver || !UWPointer.LeftPressed)
+        if (!lbOver || (!UWPointer.LeftPressed && !UWVrMode.WasUiConfirmPressedThisFrame()))
             return false;
 
         UWGameSwitch.Switch(mOSwitchTo);
@@ -859,14 +917,15 @@ public class UWMainMenu : MonoBehaviour
         if (mOAlphaInfoBox.gameObject.activeSelf)
         {
             if (UWPointer.LeftPressed || UWPointer.RightPressed
+                || UWVrMode.WasUiConfirmPressedThisFrame() || UWVrMode.WasUiBackPressedThisFrame()
                 || (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame))
                 fShowAlphaInfo(false);
 
             return true;
         }
 
-        if (!UWPointer.LeftPressed
-            || !RectTransformUtility.RectangleContainsScreenPoint(mOAlphaInfoButton.rectTransform, UWPointer.Position, null))
+        if (!RectTransformUtility.RectangleContainsScreenPoint(mOAlphaInfoButton.rectTransform, UWPointer.Position, UWVrMode.UiCamera)
+            || (!UWPointer.LeftPressed && !UWVrMode.WasUiConfirmPressedThisFrame()))
             return false;
 
         fShowAlphaInfo(true);
@@ -946,7 +1005,7 @@ public class UWMainMenu : MonoBehaviour
         if (meSteppedMode != meMode)
         {
             meSteppedMode = meMode;
-            mOPadStepper.Opened();
+            mOPadStepper.Opened(IsUw2Menu && meMode == Mode.Buttons ? miUw2Lit : 0);
             return;
         }
 
@@ -1210,7 +1269,11 @@ public class UWMainMenu : MonoBehaviour
         if (piAt >= piCutscenes.Length)
             return;
 
-        mOIntro.PlayCutscene(piCutscenes[piAt], () => fPlayFrom(piCutscenes, piAt + 1));
+        mOIntro.PlayCutscene(piCutscenes[piAt], () =>
+        {
+            if (mOIntro == null || !mOIntro.WasCancelledByUser)
+                fPlayFrom(piCutscenes, piAt + 1);
+        });
     }
 
     private void fLightUw2Buttons()
@@ -1252,13 +1315,33 @@ public class UWMainMenu : MonoBehaviour
 
         // The gamepad steps the pointer over the buttons (fStepByPad): the light follows it, as the keys move it (per user
         // 2026-11-19: the pointer stood on one button and another stayed lit). The mouse lights only while pressed, as
-        // the original's mousopt.
-        if (UWGamepad.IsActive && !mbButtonPress)
+        // the original's mousopt. In VR, laser hover and thumbstick stepping also light and select directly.
+        if ((UWGamepad.IsActive || UWVrMode.IsActive) && !mbButtonPress)
         {
             int liUnderPad = pFUnderPointer();
 
             if (liUnderPad >= 0)
                 miUw2Lit = liUnderPad;
+        }
+
+        if (UWVrMode.IsActive && piCount > 0)
+        {
+            int liVrStep = UWVrMode.MenuStepThisFrame;
+
+            if (liVrStep != 0)
+                miUw2Lit = (miUw2Lit + liVrStep + piCount) % piCount;
+
+            if (pbList && UWVrMode.WasUiBackPressedThisFrame())
+            {
+                pbBack = true;
+                return -1;
+            }
+
+            if (UWVrMode.WasUiConfirmPressedThisFrame())
+            {
+                int liUnderVr = pFUnderPointer();
+                return liUnderVr >= 0 ? liUnderVr : Mathf.Clamp(miUw2Lit, 0, piCount - 1);
+            }
         }
 
         // The buttons through UWPointer: the system mouse's and the gamepad's (A clicks; per user 2026-11-19 the pad
@@ -1463,7 +1546,7 @@ public class UWMainMenu : MonoBehaviour
     private void fUpdateSaveList()
     {
         // B as Escape (UWScreenUi.WasPadBackPressed until cleanup step 7.5; the chain, UWBack).
-        if (UWBack.Takes(UWBackOwner.MainMenuSaves))
+        if (UWBack.Takes(UWBackOwner.MainMenuSaves) || UWVrMode.WasUiBackPressedThisFrame())
         {
             fShowButtons();
             return;
@@ -1593,21 +1676,39 @@ public class UWMainMenu : MonoBehaviour
         mOVersion.rectTransform.anchoredPosition = new Vector2(-VersionMargin, VersionMargin);
         mOVersion.gameObject.SetActive(false);
 
+        fCreateSwitchWidgets();
+        UWVrMode.RegisterCanvas(mOCanvas);
+
+        mOCanvas.gameObject.SetActive(false);
+    }
+
+    private void fCreateSwitchWidgets()
+    {
         mOSwitch = fSwitchText(mOFrame, "Switch game", TextAnchor.LowerLeft);
         mOSwitch.rectTransform.anchoredPosition = new Vector2(VersionMargin, VersionMargin);
         mOSwitch.gameObject.SetActive(false);
 
-        // The picture in its frame, at the bottom left.
+        // The framed switch button (title picture + clear label strip) at the bottom left.
         mOSwitchFrame = UWUiKit.CreateImage(mOFrame, "Switch game picture", SwitchFrameColour);
         mOSwitchFrame.rectTransform.sizeDelta = new Vector2(SwitchPictureWidth + (2f * SwitchFrameWidth),
-            SwitchPictureHeight + (2f * SwitchFrameWidth));
+            SwitchPictureHeight + SwitchLabelHeight + (2f * SwitchFrameWidth));
         mOSwitchFrame.rectTransform.anchoredPosition = new Vector2(SwitchLeft, SwitchBottom);
 
         mOSwitchPicture = UWUiKit.CreateRawImage(mOSwitchFrame.transform, "Picture");
         mOSwitchPicture.rectTransform.sizeDelta = new Vector2(SwitchPictureWidth, SwitchPictureHeight);
-        mOSwitchPicture.rectTransform.anchoredPosition = new Vector2(SwitchFrameWidth, SwitchFrameWidth);
-        mOSwitchFrame.gameObject.SetActive(false);
+        mOSwitchPicture.rectTransform.anchoredPosition = new Vector2(SwitchFrameWidth, SwitchFrameWidth + SwitchLabelHeight);
 
-        mOCanvas.gameObject.SetActive(false);
+        mOSwitchLabelBg = UWUiKit.CreateImage(mOSwitchFrame.transform, "Label bg", SwitchLabelBgColour);
+        mOSwitchLabelBg.rectTransform.sizeDelta = new Vector2(SwitchPictureWidth, SwitchLabelHeight);
+        mOSwitchLabelBg.rectTransform.anchoredPosition = new Vector2(SwitchFrameWidth, SwitchFrameWidth);
+
+        mOSwitchLabel = UWUiKit.CreateText(mOSwitchLabelBg.transform, "Label", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            TextAnchor.MiddleCenter, SwitchColour, null, new UWUiKit.TextStyle { KeepsItsFont = true, Effect = UWUiKit.TextEffectEnum.None });
+        mOSwitchLabel.fontSize = SwitchLabelFontSize;
+        Outline lOLabelOutline = mOSwitchLabel.gameObject.AddComponent<Outline>();
+        lOLabelOutline.effectColor = UWModernPalette.Outline;
+        lOLabelOutline.effectDistance = new Vector2(VersionOutline, -VersionOutline);
+
+        mOSwitchFrame.gameObject.SetActive(false);
     }
 }

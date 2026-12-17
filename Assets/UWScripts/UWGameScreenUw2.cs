@@ -2174,6 +2174,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
                 UWPlayerRecordUw2.Weight(lOPlayer));
             mOInventory.InventoryChanged += fOnInventoryChanged;
             mOInventory.LearnRuneStone = fLearnRune;
+            mOInventory.AbsorbTrappedRunesInRuneBags();
             mOInventory.CarriedLightChanged += fSetCarriedLight;
             mOInventory.LightBurnedOut += pOLight => UWObjectMechanics.Extinguish(pOLight, mOData.Textures);
             mOInventory.ApplyCarriedLight();
@@ -5294,7 +5295,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
 
         UnityEngine.InputSystem.Keyboard lOKeys = UnityEngine.InputSystem.Keyboard.current;
 
-        if (UWBack.Takes(UWBackOwner.ClassicOptions))
+        if (UWBack.Takes(UWBackOwner.ClassicOptions) || UWVrMode.WasUiBackPressedThisFrame())
         {
             ClearScroll();
             fCloseOptions();

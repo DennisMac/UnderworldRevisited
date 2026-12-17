@@ -235,6 +235,16 @@ public static class UWScreenUi
 
         ((RectTransform)pOImage.transform).GetWorldCorners(lyCorners);
 
+        Camera lOVrCam = UWVrMode.UiCamera;
+
+        if (lOVrCam != null)
+        {
+            Vector2 lOMin = RectTransformUtility.WorldToScreenPoint(lOVrCam, lyCorners[0]);
+            Vector2 lOMax = RectTransformUtility.WorldToScreenPoint(lOVrCam, lyCorners[2]);
+
+            return Rect.MinMaxRect(lOMin.x, lOMin.y, lOMax.x, lOMax.y);
+        }
+
         return Rect.MinMaxRect(lyCorners[0].x, lyCorners[0].y, lyCorners[2].x, lyCorners[2].y);
     }
 
@@ -243,16 +253,16 @@ public static class UWScreenUi
         if (pOImage == null || !pOImage.gameObject.activeInHierarchy)
             return false;
 
-        if (!UWPointer.HasMouse)
+        if (!UWPointer.HasMouse && !UWVrMode.IsActive)
             return false;
 
         return RectTransformUtility.RectangleContainsScreenPoint((RectTransform)pOImage.transform,
-            UWPointer.Position, null);
+            UWPointer.Position, UWVrMode.UiCamera);
     }
 
     public static bool WasLeftClicked()
     {
-        return UWPointer.HasMouse && UWMouseButtons.LeftPressed;
+        return (UWPointer.HasMouse && UWMouseButtons.LeftPressed) || UWVrMode.WasUiConfirmPressedThisFrame();
     }
 
     /// <summary>
@@ -302,6 +312,7 @@ public static class UWScreenUi
         lOCanvas.sortingOrder = UWUiSorting.LoadingCover;
 
         msLoadingCoverImage = UWUiKit.CreateBackdrop(msLoadingCover.transform, "Black", Color.black);
+        UWVrMode.RegisterCanvas(lOCanvas);
     }
 
     private static Image msLoadingCoverImage;

@@ -55,6 +55,7 @@ Shader "UW/DungeonPalette"
             {
                 float4 positionOS : POSITION;
                 float3 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             // NO access to a vertex channel - see UW/ModelPalette.
@@ -65,6 +66,7 @@ Shader "UW/DungeonPalette"
                 float3 positionWS : TEXCOORD1;
                 // Linear on the screen, as the original's fill steps it (UWCornerLevel).
                 noperspective float cornerLevel : TEXCOORD2;
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             // smooth_over's length to the letter (Underworld Exhumed uw1 3d/SMOOTH.ASM): each axis in the
@@ -104,6 +106,8 @@ Shader "UW/DungeonPalette"
             Varyings UWVertex(Attributes IN)
             {
                 Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 VertexPositionInputs positions = GetVertexPositionInputs(IN.positionOS.xyz);
 
@@ -111,7 +115,7 @@ Shader "UW/DungeonPalette"
                 OUT.positionWS = positions.positionWS;
                 OUT.uv = IN.uv;
                 OUT.cornerLevel = UWCornerLevel(UWDungeonCornerDistance(positions.positionWS), positions.positionWS,
-                    _WorldSpaceCameraPos);
+                    UWStereoCameraPos());
 
                 return OUT;
             }
@@ -120,6 +124,7 @@ Shader "UW/DungeonPalette"
 
             half4 UWFragment(Varyings IN) : SV_Target
             {
+                UW_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
                 // Beyond the vision grid's reach on an unlit level nothing is drawn (UWBeyondSight).
                 if (UWBeyondSight(UWTowardEye(IN.positionWS)))
                     discard;

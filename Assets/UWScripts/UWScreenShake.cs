@@ -193,6 +193,9 @@ public sealed class UWScreenShake : MonoBehaviour
     /// </summary>
     private void LateUpdate()
     {
+        if (UWVrMode.IsActive)
+            return;
+
         if (mbApplied)
         {
             Vector3 lONow = transform.localEulerAngles;

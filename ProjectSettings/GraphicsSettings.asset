@@ -48,6 +48,8 @@ GraphicsSettings:
   - {fileID: 4800000, guid: 4c18e87e0e726213bd3275297470f5cd, type: 3}
   - {fileID: 4800000, guid: 7e3b5c1a9d2f4e6b8a0c1d2e3f4a5b6c, type: 3}
   - {fileID: 4800000, guid: 383c1aa0e7da487784cc428b581076bd, type: 3}
+  - {fileID: 4800000, guid: 812e37246b63f094db3d3f389dc01794, type: 3}
+  - {fileID: 4800000, guid: bf0b3f4238955f0409339086b6f2a4e8, type: 3}
   m_PreloadedShaders: []
   m_PreloadShadersBatchTimeLimit: -1
   m_GraphicsStateCollection: {fileID: 0}

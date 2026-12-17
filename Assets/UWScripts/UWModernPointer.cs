@@ -273,7 +273,7 @@ public static class UWModernPointer
     /// the pointer (that one is dropped or thrown, UWModernBags).</summary>
     public static bool WorldTakesClicks()
     {
-        return HoldToLook && FreePointerOnWorld();
+        return (HoldToLook || UWVrMode.IsActive) && FreePointerOnWorld();
     }
 
     /// <summary>The free pointer lies on the world: not on a window, nothing on it, no split box,
@@ -292,6 +292,9 @@ public static class UWModernPointer
         if (lOInventory != null && lOInventory.CursorItem != null)
             return false;
 
+        if (UWVrMode.IsActive)
+            return !UWVrMode.IsLaserOverUi;
+
         return !UWModernUi.IsOverUi(UWPointer.Position);
     }
 
@@ -308,6 +311,14 @@ public static class UWModernPointer
         if (!UWModernUi.IsActive)
         {
             Release();
+            return;
+        }
+
+        if (UWVrMode.IsActive)
+        {
+            if (!IsFree)
+                Free();
+
             return;
         }
 

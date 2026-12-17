@@ -169,7 +169,7 @@ public sealed class UWConversationInput
         mFTypingChanged?.Invoke(true);
         mOView.BeginTyping();
 
-        if (!mbTypingNeedsKeyboard || Keyboard.current != null)
+        if (!mbTypingNeedsKeyboard || Keyboard.current != null || UWVrMode.IsActive)
             fEntry().Begin();
 
         mFDrawTyped?.Invoke();
@@ -200,7 +200,7 @@ public sealed class UWConversationInput
             return lsAnswer;
         }
 
-        if (mbTypingNeedsKeyboard && Keyboard.current == null)
+        if (mbTypingNeedsKeyboard && Keyboard.current == null && !UWVrMode.IsActive)
             return null;
 
         if (UWTextEntry.BackspacePressed && mOView.Backspace())

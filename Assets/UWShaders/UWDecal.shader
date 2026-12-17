@@ -52,7 +52,7 @@ Shader "UW/Decal"
             HLSLPROGRAM
             #pragma vertex UWVertex
             #pragma fragment UWFragment
-            #pragma target 3.0
+            #pragma target 3.5
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
@@ -97,6 +97,7 @@ Shader "UW/Decal"
                 float2 uv         : TEXCOORD0;
                 float2 paletteData : TEXCOORD1;
                 float4 color      : COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -108,11 +109,16 @@ Shader "UW/Decal"
                 float  fogFactor  : TEXCOORD3;
                 float4 color      : TEXCOORD4;
                 float2 paletteData : TEXCOORD5;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings UWVertex(Attributes IN)
             {
                 Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 VertexPositionInputs positions = GetVertexPositionInputs(IN.positionOS.xyz);
                 VertexNormalInputs normals = GetVertexNormalInputs(IN.normalOS);
@@ -139,6 +145,8 @@ Shader "UW/Decal"
                 #endif
                 ) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UW_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
                 #if defined(_UW_OWN_TILE)
                     // Only the side facing the viewer - see UWOwnTile.hlsl on the back of a model.
                     outDepth = pbFrontFace

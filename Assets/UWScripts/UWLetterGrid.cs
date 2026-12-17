@@ -21,6 +21,7 @@ using UWDataImport.UWData;
 /// case, Start is done (Enter). A word begins with a capital, the rest is small, unless Y chose.
 /// The buttons are read by their place on the pad, not through the bindings.
 /// </summary>
+[DefaultExecutionOrder(UWUpdateOrder.Pointer + 10)]
 public class UWLetterGrid : MonoBehaviour
 {
     /// <summary>The grid is up and has the gamepad (UWGamepadPointer stands aside, UWGameUI's B).</summary>
@@ -94,6 +95,10 @@ public class UWLetterGrid : MonoBehaviour
 
     private float mfOwnKeysUntil;
 
+    private Vector2 mOLastVrLaserPos;
+
+    private bool mbHasLastVrLaserPos;
+
     // The panel's, the keys' and the focused key's colours are the theme's since cleanup phase 8d
     // (UWGuiTheme.Palette.LetterGridPanel, LetterGridKey, LetterGridFocus; Plain's are the values kept
     // here until then: a dark brown at 0.94, a lighter brown, UWModernPalette.Gold).
@@ -156,23 +161,35 @@ public class UWLetterGrid : MonoBehaviour
             && !UWGamepad.IsSystemShortcut)
             mbDismissed = true;
 
-        // ANY PAD BUTTON BRINGS IT BACK (per user, 2026-10-08: once a key had put it away, the pad
+        bool lbVr = UWVrMode.IsActive;
+
+        // ANY PAD BUTTON OR VR CONFIRM BRINGS IT BACK (per user, 2026-10-08: once a key had put it away, the pad
         // could not) - that press types nothing.
-        if (mbDismissed && UWGamepad.AnyPressed(true))
+        if (mbDismissed && (UWGamepad.AnyPressed(true) || (lbVr && UWVrMode.WasUiConfirmPressedThisFrame())))
         {
             mbDismissed = false;
-            IsShown = UWGamepad.IsActive;
+            IsShown = UWGamepad.IsActive || lbVr;
             return;
         }
 
-        IsShown = !mbDismissed && UWGamepad.IsActive;
+        IsShown = !mbDismissed && (UWGamepad.IsActive || lbVr);
 
-        Gamepad lOPad = Gamepad.current;
-
-        if (!IsShown || lOPad == null)
+        if (!IsShown)
             return;
 
         fFollowLanguage();
+
+        if (lbVr)
+        {
+            fUpdateVr();
+            return;
+        }
+
+        Gamepad lOPad = Gamepad.current;
+
+        if (lOPad == null)
+            return;
+
         fNavigate(lOPad);
 
         if (lOPad.buttonSouth.wasPressedThisFrame)
@@ -187,18 +204,134 @@ public class UWLetterGrid : MonoBehaviour
             fSendKey(UWOsKeys.KeyEnum.Enter);
     }
 
+    private void fUpdateVr()
+    {
+        // 1. Direct VR laser hover over any key tile on the grid.
+        bool lbLaserHitKey = fTryHitTestVrLaser(out int liLaserRow, out int liLaserCol);
+
+        if (lbLaserHitKey)
+        {
+            Vector2 lOPos = UWPointer.Position;
+
+            if (!mbHasLastVrLaserPos || Vector2.Distance(lOPos, mOLastVrLaserPos) >= 4f)
+            {
+                miRow = liLaserRow;
+                miColumn = liLaserCol;
+                miWanted = liLaserCol;
+                mOLastVrLaserPos = lOPos;
+                mbHasLastVrLaserPos = true;
+            }
+        }
+        else
+        {
+            mbHasLastVrLaserPos = false;
+        }
+
+        // 2. VR thumbstick 2D navigation (fallback / comfort mode).
+        fNavigateStick(UWVrMode.GetLetterGridStick());
+
+        // 3. VR Trigger or Right A types the hovered/focused key; Right B deletes (Backspace).
+        if (UWVrMode.WasUiConfirmPressedThisFrame())
+        {
+            if (lbLaserHitKey)
+            {
+                miRow = liLaserRow;
+                miColumn = liLaserCol;
+                miWanted = liLaserCol;
+            }
+
+            fActivate();
+        }
+        else if (UWVrMode.WasUiBackPressedThisFrame())
+        {
+            fSendKey(UWOsKeys.KeyEnum.Backspace);
+        }
+    }
+
+    /// <summary>True when the letter grid is visible and the given screen-pixel point (y up) lies inside its panel.</summary>
+    public static bool IsScreenPointOverGrid(Vector2 pOScreenPos)
+    {
+        if (!IsShown || Screen.height <= 0)
+            return false;
+
+        float lfScale = UWGuiTheme.Scale;
+
+        if (lfScale <= 0f)
+            return false;
+
+        float lfRefWidth = Screen.width / lfScale;
+        float lfGridWidth = (Columns * KeyWidth) + ((Columns - 1) * Gap) + (2f * Pad);
+        float lfGridHeight = GridHeight;
+        float lfLeft = (lfRefWidth - lfGridWidth) * 0.5f;
+        float lfTop = fIsAtTop() ? BottomMargin : fBottom(lfScale) - lfGridHeight;
+        Vector2 lORefPoint = new Vector2(pOScreenPos.x / lfScale, (Screen.height - pOScreenPos.y) / lfScale);
+
+        return new Rect(lfLeft, lfTop, lfGridWidth, lfGridHeight).Contains(lORefPoint);
+    }
+
+    private bool fTryHitTestVrLaser(out int piRow, out int piColumn)
+    {
+        piRow = 0;
+        piColumn = 0;
+
+        if (!UWVrMode.HasPointerPosition || mOLayout == null || Screen.height <= 0)
+            return false;
+
+        float lfScale = UWGuiTheme.Scale;
+
+        if (lfScale <= 0f)
+            return false;
+
+        float lfRefWidth = Screen.width / lfScale;
+        float lfGridWidth = (Columns * KeyWidth) + ((Columns - 1) * Gap) + (2f * Pad);
+        float lfGridHeight = GridHeight;
+        float lfLeft = (lfRefWidth - lfGridWidth) * 0.5f;
+        float lfTop = fIsAtTop() ? BottomMargin : fBottom(lfScale) - lfGridHeight;
+
+        Vector2 lOPointer = UWPointer.Position;
+        Vector2 lORefPoint = new Vector2(lOPointer.x / lfScale, (Screen.height - lOPointer.y) / lfScale);
+        int liBottomRow = mOLayout.BottomRow;
+
+        for (int liRow = 0; liRow <= liBottomRow; liRow++)
+        {
+            float lfY = lfTop + Pad + (liRow * (KeyHeight + Gap));
+            int liKeys = mOLayout.KeysIn(liRow);
+            int liSpan = mOLayout.SpanOf(liRow);
+
+            for (int liKey = 0; liKey < liKeys; liKey++)
+            {
+                float lfX = lfLeft + Pad + (liKey * liSpan * (KeyWidth + Gap));
+                float lfW = (liSpan * KeyWidth) + ((liSpan - 1) * Gap);
+                Rect lORect = new Rect(lfX, lfY, lfW, KeyHeight);
+
+                if (lORect.Contains(lORefPoint))
+                {
+                    piRow = liRow;
+                    piColumn = liKey * liSpan;
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The d-pad or the left stick, a step on the push and repeating while held.</summary>
     private void fNavigate(Gamepad pOPad)
     {
         Vector2 lOStick = pOPad.leftStick.ReadValue();
         Vector2 lODpad = pOPad.dpad.ReadValue();
-        Vector2 lOPush = lODpad.sqrMagnitude > 0.25f ? lODpad : lOStick;
+        fNavigateStick(lODpad.sqrMagnitude > 0.25f ? lODpad : lOStick);
+    }
+
+    private void fNavigateStick(Vector2 pOPush)
+    {
         Vector2Int lODirection = Vector2Int.zero;
 
-        if (Mathf.Abs(lOPush.x) >= 0.5f && Mathf.Abs(lOPush.x) >= Mathf.Abs(lOPush.y))
-            lODirection.x = lOPush.x > 0f ? 1 : -1;
-        else if (Mathf.Abs(lOPush.y) >= 0.5f)
-            lODirection.y = lOPush.y > 0f ? -1 : 1;
+        if (Mathf.Abs(pOPush.x) >= 0.5f && Mathf.Abs(pOPush.x) >= Mathf.Abs(pOPush.y))
+            lODirection.x = pOPush.x > 0f ? 1 : -1;
+        else if (Mathf.Abs(pOPush.y) >= 0.5f)
+            lODirection.y = pOPush.y > 0f ? -1 : 1;
 
         // The direction as one number for the repeat, never 0 for a push (0 lets go).
         int liHeld = lODirection == Vector2Int.zero ? 0 : ((lODirection.x + 2) * 4) + lODirection.y + 2;
@@ -258,7 +391,11 @@ public class UWLetterGrid : MonoBehaviour
     private void fType(char pcChar)
     {
         mfOwnKeysUntil = Time.unscaledTime + 0.3f;
-        UWOsKeys.Type(pcChar);
+
+        if (UWVrMode.IsActive)
+            UWTextEntry.InjectCharacter(pcChar);
+        else
+            UWOsKeys.Type(pcChar);
 
         // A word begins with a capital, the rest small - unless Y chose.
         if (pcChar == ' ')
@@ -275,6 +412,23 @@ public class UWLetterGrid : MonoBehaviour
     private void fSendKey(UWOsKeys.KeyEnum peKey)
     {
         mfOwnKeysUntil = Time.unscaledTime + 0.3f;
+
+        if (UWVrMode.IsActive)
+        {
+            switch (peKey)
+            {
+                case UWOsKeys.KeyEnum.Backspace:
+                    UWTextEntry.InjectBackspace();
+                    return;
+                case UWOsKeys.KeyEnum.Enter:
+                    UWTextEntry.InjectEnter();
+                    return;
+                case UWOsKeys.KeyEnum.Escape:
+                    UWBack.InjectEscape();
+                    return;
+            }
+        }
+
         UWOsKeys.Press(peKey);
     }
 

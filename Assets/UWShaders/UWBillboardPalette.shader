@@ -57,7 +57,7 @@ Shader "UW/BillboardPalette"
             HLSLPROGRAM
             #pragma vertex UWVertex
             #pragma fragment UWFragment
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma multi_compile_local _ _UW_OWN_TILE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -94,6 +94,7 @@ Shader "UW/BillboardPalette"
             {
                 float4 positionOS : POSITION;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -102,19 +103,24 @@ Shader "UW/BillboardPalette"
                 float2 uv         : TEXCOORD0;
                 float3 pivotWS    : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings UWVertex(Attributes IN)
             {
                 Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 float3 pivotWS = TransformObjectToWorld(float3(0, 0, 0));
 
                 // PARALLEL TO THE SCREEN, as the original draws a sprite - a flat picture scaled by its
                 // distance (per user, 2026-09-28: sprites still stabbed through one another). Turned to the
                 // camera POSITION, two sprites close together stood at an angle and could cross.
-                float3 toCamera = UNITY_MATRIX_V[2].xyz;
-                toCamera.y = 0;
+                float3 viewBack = normalize(UNITY_MATRIX_V[2].xyz);
+                float3 toCamera = float3(viewBack.x, 0.0, viewBack.z);
 
                 float3 forward = normalize(toCamera + float3(0, 0, 1e-4));
                 float3 right = normalize(cross(forward, float3(0, 1, 0)));
@@ -138,14 +144,14 @@ Shader "UW/BillboardPalette"
                 // AND ITS LEAN HELD AT THAT BOUND (per user 2026-10-29: looking up at a goblin in the modern
                 // scheme, his head came at the face): the picture leans with the view only up to sin 22.5
                 // degrees of horizontal lean; past it, it keeps that lean and the perspective does the rest.
-                float3 screenUp = normalize(cross(right, normalize(UNITY_MATRIX_V[2].xyz)));
+                float3 screenUp = normalize(cross(right, viewBack));
                 float3 screenLean = float3(screenUp.x, 0, screenUp.z);
                 float screenLeanLength = length(screenLean);
 
                 if (screenLeanLength > 0.3826834)
                     screenUp = float3(0, 0.9238795, 0) + screenLean * (0.3826834 / screenLeanLength);
 
-                float screenUpScale = max(UNITY_MATRIX_V[1].y, 0.9238795);
+                float screenUpScale = max(normalize(UNITY_MATRIX_V[1].xyz).y, 0.9238795);
                 OUT.positionCS = TransformWorldToHClip(pivotWS + right * IN.positionOS.x + screenUp * (IN.positionOS.y * screenUpScale));
 
                 // THE DEPTH BIAS MOVES ONLY THE DEPTH towards the camera, not the picture: the
@@ -153,7 +159,8 @@ Shader "UW/BillboardPalette"
                 // stood _DepthBias units nearer (until 2026-10-12 the vertices themselves moved,
                 // and a large bias - the flash on a struck model - grew the picture).
                 float4 biasedCS = TransformWorldToHClip(positionWS + forward * _DepthBias);
-                OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
+                if (biasedCS.w > 1.0e-5 && OUT.positionCS.w > 1.0e-5)
+                    OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
                 OUT.pivotWS = pivotWS;
                 OUT.positionWS = positionWS;
                 OUT.uv = TRANSFORM_TEX(IN.uv, _IndexTex);
@@ -167,6 +174,8 @@ Shader "UW/BillboardPalette"
             // stabs through another.
             half4 UWFragment(Varyings IN, out float outDepth : SV_Depth) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UW_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
                 half4 raw = SAMPLE_TEXTURE2D(_IndexTex, sampler_IndexTex, IN.uv);
 
                 clip(raw.a - _Cutoff);
@@ -214,7 +223,7 @@ Shader "UW/BillboardPalette"
                 if (lfTable >= 0.0 && _UWLightEffect > 0.5)
                 {
                     return UWShadeIndex(UW_XFER_FIRST_MARKER + lfTable,
-                        UWTileDistance(IN.pivotWS, _WorldSpaceCameraPos), 0.0, IN.positionCS.xy);
+                        UWTileDistance(IN.pivotWS, UWStereoCameraPos()), 0.0, IN.positionCS.xy);
                 }
 
                 if (lfTable >= 0.0)
@@ -242,7 +251,7 @@ Shader "UW/BillboardPalette"
                 // The light sources at the sprite's ground point (UWPaletteEffects.hlsl).
                 UWLightCap = UWPaletteLightCap(IN.pivotWS, float3(0.0, 0.0, 0.0));
 
-                return UWPaletteColour(raw, IN.pivotWS, _WorldSpaceCameraPos, IN.positionCS.xy);
+                return UWPaletteColour(raw, IN.pivotWS, UWStereoCameraPos(), IN.positionCS.xy);
             }
             ENDHLSL
         }

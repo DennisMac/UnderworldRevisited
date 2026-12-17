@@ -44,6 +44,12 @@ public class UWModernWeaponView : UWModernPart
     /// viewport's bottom on the screen's bottom and its centre on the screen's centre.</summary>
     protected override void fUpdate()
     {
+        if (UWVrMode.IsActive)
+        {
+            mOWeapon.enabled = false;
+            return;
+        }
+
         if (!mOSession.Art.TryGetWeapon(out UWModernWeaponFrame lOFrameNow))
         {
             mOWeapon.enabled = false;

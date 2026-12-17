@@ -1041,7 +1041,22 @@ namespace UnderworldRevisited.Build
 
             lOMesh.triangles = new int[] { 0, 2, 1, 0, 3, 2 };
             lOMesh.normals = new Vector3[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
-            lOMesh.RecalculateBounds();
+
+            if (pbSprite)
+            {
+                // Billboard vertex shader rotates the quad around Y and leans up to 22.5 deg in pitch;
+                // expand Z/X bounds to cover the full 360-degree sweep so wide-FOV VR cameras never
+                // falsely frustum-cull a billboard whose flat Z=0 quad rotated into view.
+                float lfRadiusXZ = Mathf.Max(Mathf.Abs(lfLeft), Mathf.Abs(lfRight))
+                    + (Mathf.Max(Mathf.Abs(lfTop), Mathf.Abs(lfBottom)) * 0.4f);
+                lOMesh.bounds = new Bounds(
+                    new Vector3(0f, (lfBottom + lfTop) * 0.5f, 0f),
+                    new Vector3(lfRadiusXZ * 2f, Mathf.Abs(lfTop - lfBottom) + 0.1f, lfRadiusXZ * 2f));
+            }
+            else
+            {
+                lOMesh.RecalculateBounds();
+            }
 
             mOQuadCache[liKey] = lOMesh;
 

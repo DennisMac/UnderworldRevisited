@@ -47,7 +47,9 @@ public static class UWGameSwitch
         {
             string lsImage = lOSettings != null ? lOSettings.FindGogImage(lOGame) : null;
 
-            if (lOGame == UWGameProfiles.Uw1 || (lsImage != null && UWGogInstall.HasGame(lsImage, lOGame)))
+            if (lOGame == UWGameProfiles.Uw1
+                || (lsImage != null && UWGogInstall.HasGame(lsImage, lOGame))
+                || UWQuestDataManager.TryDetectGame(lOGame, out _, out _))
                 mOOffered.Add(lOGame);
         }
 

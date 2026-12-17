@@ -497,6 +497,12 @@ public class UWPlayerTerrain : MonoBehaviour
 
         mfAppliedCameraOffset = Mathf.MoveTowards(mfAppliedCameraOffset, lfWanted, lfSpeed * Time.deltaTime);
 
+        if (UWVrMode.IsActive)
+        {
+            UWVrMode.SetSwimOffset(mfAppliedCameraOffset);
+            return;
+        }
+
         // The head bob's phase first: the swimmer's view reads the same clock byte (tsteps).
         float lfHeadBob = fGetHeadBob();
 
@@ -591,6 +597,12 @@ public class UWPlayerTerrain : MonoBehaviour
     {
         if (mOCamera == null)
             return;
+
+        if (UWVrMode.IsActive)
+        {
+            UWVrMode.SetSwimOffset(fSwimViewUw2());
+            return;
+        }
 
         float lfBob = fGetHeadBob() + fGetLevitationBob() + fSwimViewUw2();
 
@@ -824,6 +836,9 @@ public class UWPlayerTerrain : MonoBehaviour
         mfAppliedCameraRoll = lbOriginal
             ? UWSwimViewRules.AngleToDegrees(mOSwimView.Bank)
             : Mathf.MoveTowards(mfAppliedCameraRoll, lfWanted, 30f * Time.deltaTime);
+
+        if (UWVrMode.IsActive)
+            return;
 
         Vector3 lOAngles = mOCamera.localEulerAngles;
         lOAngles.z = mfAppliedCameraRoll;

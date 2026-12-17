@@ -292,6 +292,105 @@ public class UWModernActionBar : MonoBehaviour
         return true;
     }
 
+    /// <summary>Ensures saved slots from UWR.json are resolved against the current inventory even while
+    /// the 2D action bar is hidden (used by the VR Quick-Cast Wheel).</summary>
+    public void EnsureResolved()
+    {
+        if (UWModernUi.Inventory == null)
+            return;
+
+        fWatchModel();
+        fResolveIfLoaded();
+    }
+
+    /// <summary>Returns the currently carried (or cursor-held) item bound to a slot, or null.</summary>
+    public UWObject GetSlotItem(int piSlot)
+    {
+        if (piSlot < 0 || piSlot >= SlotCount || miSpells[piSlot] >= 0)
+            return null;
+
+        UWObject lOItem = mOSlots[piSlot];
+        UWInventoryModel lOInventory = UWModernUi.Inventory;
+
+        if (lOItem == null || lOInventory == null)
+            return null;
+
+        if (lOItem == lOInventory.CursorItem || fIsCarried(lOItem))
+            return lOItem;
+
+        return null;
+    }
+
+    /// <summary>Returns the rune sequence bound to a slot, or -1 when none.</summary>
+    public int GetSlotSpell(int piSlot)
+    {
+        if (piSlot < 0 || piSlot >= SlotCount)
+            return -1;
+
+        return miSpells[piSlot];
+    }
+
+    /// <summary>Clears any item or spell bound to a slot.</summary>
+    public bool ClearSlot(int piSlot)
+    {
+        if (piSlot < 0 || piSlot >= SlotCount)
+            return false;
+
+        bool lbHad = mOSlots[piSlot] != null || miSpells[piSlot] >= 0;
+        mOSlots[piSlot] = null;
+        miSpells[piSlot] = -1;
+        return lbHad;
+    }
+
+    /// <summary>Returns the first slot index (below piMaxSlots) holding pOItem, or -1.</summary>
+    public int FindSlotForItem(UWObject pOItem, int piMaxSlots = SlotCount)
+    {
+        if (pOItem == null)
+            return -1;
+
+        int liLimit = Mathf.Min(piMaxSlots, SlotCount);
+
+        for (int liSlot = 0; liSlot < liLimit; liSlot++)
+        {
+            if (mOSlots[liSlot] == pOItem && miSpells[liSlot] < 0)
+                return liSlot;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Returns the first slot index (below piMaxSlots) holding piSequence, or -1.</summary>
+    public int FindSlotForSpell(int piSequence, int piMaxSlots = SlotCount)
+    {
+        if (piSequence < 0)
+            return -1;
+
+        int liLimit = Mathf.Min(piMaxSlots, SlotCount);
+
+        for (int liSlot = 0; liSlot < liLimit; liSlot++)
+        {
+            if (miSpells[liSlot] == piSequence)
+                return liSlot;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Activates a slot (casts spell, equips/draws weapon, or uses item/tool).</summary>
+    public bool UseSlot(int piSlot)
+    {
+        if (piSlot < 0 || piSlot >= SlotCount)
+            return false;
+
+        EnsureResolved();
+
+        if (miSpells[piSlot] < 0 && GetSlotItem(piSlot) == null)
+            return false;
+
+        fUse(piSlot);
+        return true;
+    }
+
     /// <summary>A piece merged into a stack: its slots follow the stack.</summary>
     private void fOnMerged(UWObject pOFrom, UWObject pOInto)
     {

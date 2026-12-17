@@ -224,7 +224,7 @@ public sealed class UWPlayerInput
         // funktioniert nicht zuverlaessig"): with 16-tick steps only every fourth rendered frame
         // at 60 Hz runs a step, and a press in a frame without one was gone by the next. So the
         // jump is kept until the next step takes it (UWMotionStepper), whatever the walk does.
-        if (!lbTyping && (mInput.Jump.WasPressedThisFrame() || lbJumpClick || fPadJumps()))
+        if (!lbTyping && (mInput.Jump.WasPressedThisFrame() || lbJumpClick || fPadJumps() || UWVrMode.WasJumpPressedThisFrame()))
         {
             bool lbShift = UnityEngine.InputSystem.Keyboard.current != null
                 && UnityEngine.InputSystem.Keyboard.current.shiftKey.isPressed;
@@ -247,6 +247,9 @@ public sealed class UWPlayerInput
         if ((mOHost.MagicalMotionAbilities & (LevitateBit | FlyBit)) != 0)
         {
             float lfHover = lbModern ? mInput.ModernHover.ReadValue<float>() : mInput.HoverHeight.ReadValue<float>();
+
+            if (Mathf.Abs(lfHover) <= 0.01f && UWVrMode.IsActive)
+                lfHover = UWVrMode.GetHoverInput();
 
             if (lfHover > 0.01f)
             {
@@ -298,10 +301,19 @@ public sealed class UWPlayerInput
     /// (UWGamepadPointer.StickScrolls); the keys still walk.</summary>
     private Vector2 fMoveInput()
     {
-        if (UWGamepadPointer.StickScrolls && UWGamepad.IsFromGamepad(mInput.Move))
-            return Vector2.zero;
+        Vector2 lOBase = (UWGamepadPointer.StickScrolls && UWGamepad.IsFromGamepad(mInput.Move))
+            ? Vector2.zero
+            : mInput.Move.ReadValue<Vector2>();
 
-        return mInput.Move.ReadValue<Vector2>();
+        if (UWVrMode.IsActive)
+        {
+            Vector2 lOVr = UWVrMode.GetMoveInput();
+
+            if (lOVr.sqrMagnitude > 0.0001f)
+                return Vector2.ClampMagnitude(lOBase + lOVr, 1f);
+        }
+
+        return lOBase;
     }
 
     /// <summary>The gamepad's Y jumps (per user, 2026-10-07 - B did while nothing was open to close).</summary>

@@ -94,6 +94,9 @@ public static class UWPointer
     {
         get
         {
+            if (UWVrMode.HasPointerPosition)
+                return UWVrMode.PointerPosition;
+
             if (msOMotion.IsCaptured || msOMotion.IsWarpPending)
                 return new Vector2(msOMotion.X, msOMotion.Y);
 
@@ -437,8 +440,9 @@ public static class UWPointer
     /// <summary>Its hotspot, pixels from the top-left corner as Cursor.SetCursor takes it.</summary>
     internal static Vector2 Hotspot => msOHotspot;
 
-    /// <summary>Our pointer is drawn this frame: captured, to be seen, not in the look mode.</summary>
-    internal static bool IsDrawn => msOMotion.IsCaptured && msbShown && !msbLookLocked && msOPicture != null;
+    /// <summary>Our pointer is drawn this frame: captured (or active in VR), to be seen, not in the look mode.</summary>
+    internal static bool IsDrawn => (msOMotion.IsCaptured || (UWVrMode.IsActive && UWVrMode.HasPointerPosition))
+        && msbShown && !msbLookLocked && (msOPicture != null || UWVrMode.IsActive);
 
     /// <summary>
     /// The pointer's picture and hotspot (UWPointerCursor, every frame it shows one): captured we draw
@@ -544,6 +548,9 @@ public static class UWPointer
     /// </summary>
     private static bool fWantsCapture()
     {
+        if (UWVrMode.IsActive)
+            return false;
+
         if (!msbFocused || UWControlScheme.Shared == null)
             return false;
 

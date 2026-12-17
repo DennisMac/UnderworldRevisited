@@ -251,9 +251,13 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
             liYaw = UWEasyMovement.Turn(liYaw, piCommand);
 
             Vector3 lOAngles = transform.eulerAngles;
+            float lfOldYaw = lOAngles.y;
 
             lOAngles.y = liYaw * 360f / UWEasyMovement.Circle;
             transform.eulerAngles = lOAngles;
+
+            if (UWVrMode.CurrentRig != null)
+                UWVrMode.CurrentRig.CompensateYawDeltaAroundHead(Mathf.DeltaAngle(lfOldYaw, lOAngles.y), pbSnap: true);
 
             Motion.CameraYaw = liYaw & 0xFFFF;
             Motion.MotionYaw = Motion.CameraYaw;
@@ -531,6 +535,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         lOMotion.Precise = lbSmooth;
         lOMotion.FineTicks = lbSmooth;
         lOMotion.Modern = lbModern;
+        lOMotion.FollowWallDeflection = !UWVrMode.IsActive;
         lOMotion.RampFrameTicks = lbModern ? UWUserSettings.ModernRampTicks : UWUserSettings.SmoothRampTicks;
         lOMotion.ImpactRampFrameTicks = UWUserSettings.OriginalFrameTicks;
 
@@ -909,6 +914,9 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         mOStepper.ResetTime();
         fSnapInterpolation(Motion);
         fApplyMotionToTransform(Motion);
+
+        if (UWVrMode.CurrentRig != null)
+            UWVrMode.CurrentRig.CenterHeadOnBody();
     }
 
     /// <summary>On the ground: the core's contact state. Without a world the player stands.

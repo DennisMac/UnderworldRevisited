@@ -15,7 +15,9 @@ public class UWPointerDriver : MonoBehaviour
 {
     private static UWPointerDriver msInstance;
 
+    private Canvas mOCanvas;
     private RawImage mOImage;
+    private Texture2D mOVrFallbackCursor;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void fCreate()
@@ -36,6 +38,12 @@ public class UWPointerDriver : MonoBehaviour
     private void OnDestroy()
     {
         UWPointer.Stop();
+
+        if (mOVrFallbackCursor != null)
+        {
+            Destroy(mOVrFallbackCursor);
+            mOVrFallbackCursor = null;
+        }
 
         if (msInstance == this)
             msInstance = null;
@@ -66,13 +74,39 @@ public class UWPointerDriver : MonoBehaviour
         {
             // One canvas unit per screen pixel (UWUiKit.CreateOverlayCanvas): the pictures come at the
             // size they are to be drawn.
-            Canvas lOCanvas = UWUiKit.CreateOverlayCanvas(transform, "Pointer Canvas", UWUiSorting.Pointer);
+            mOCanvas = UWUiKit.CreateOverlayCanvas(transform, "Pointer Canvas", UWUiSorting.Pointer);
 
-            mOImage = UWUiKit.CreateRawImage(lOCanvas.transform, "Pointer", UWUiKit.BottomLeft, UWUiKit.BottomLeft);
+            mOImage = UWUiKit.CreateRawImage(mOCanvas.transform, "Pointer", UWUiKit.BottomLeft, UWUiKit.BottomLeft);
+        }
+        else if (UWVrMode.IsActive && mOCanvas != null && mOCanvas.worldCamera != UWVrMode.UiCamera)
+        {
+            // UWPointerDriver persists across scene loads (DontDestroyOnLoad), so re-attach its
+            // canvas whenever a new VR UI rig is created.
+            UWVrMode.RegisterCanvas(mOCanvas);
+        }
+        else if (!UWVrMode.IsActive && mOCanvas != null && mOCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
+        {
+            mOCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            mOCanvas.worldCamera = null;
         }
 
         Texture2D lOPicture = UWPointer.Picture;
         Vector2 lOHotspot = UWPointer.Hotspot;
+
+        if (lOPicture == null && UWVrMode.IsActive)
+        {
+            lOPicture = fGetVrFallbackCursor();
+            lOHotspot = new Vector2(1f, 1f);
+        }
+
+        if (lOPicture == null)
+        {
+            if (mOImage.enabled)
+                mOImage.enabled = false;
+
+            return;
+        }
+
         RectTransform lORect = mOImage.rectTransform;
 
         if (mOImage.texture != lOPicture)
@@ -88,5 +122,74 @@ public class UWPointerDriver : MonoBehaviour
 
         if (!mOImage.enabled)
             mOImage.enabled = true;
+    }
+
+    /// <summary>Crisp white-with-black-outline pixel arrow for VR screens before a game cursor texture is set.</summary>
+    private Texture2D fGetVrFallbackCursor()
+    {
+        if (mOVrFallbackCursor != null)
+            return mOVrFallbackCursor;
+
+        string[] lyPattern =
+        {
+            "B.............",
+            "BB............",
+            "BWB...........",
+            "BWWB..........",
+            "BWWWB.........",
+            "BWWWWB........",
+            "BWWWWWB.......",
+            "BWWWWWWB......",
+            "BWWWWWWWB.....",
+            "BWWWWWWWWB....",
+            "BWWWWWWBBBB...",
+            "BWWWBWWB......",
+            "BWWB.BWWB.....",
+            "BWB..BWWB.....",
+            "BB....BWWB....",
+            "B.....BWWB....",
+            ".......BB....."
+        };
+
+        int liScale = Mathf.Max(2, Mathf.RoundToInt(Screen.height / 360f));
+        int liSrcW = lyPattern[0].Length;
+        int liSrcH = lyPattern.Length;
+        int liW = liSrcW * liScale;
+        int liH = liSrcH * liScale;
+
+        Texture2D lOTex = new Texture2D(liW, liH, TextureFormat.RGBA32, false);
+        lOTex.name = "UW VR Fallback Cursor";
+        lOTex.filterMode = FilterMode.Point;
+        lOTex.wrapMode = TextureWrapMode.Clamp;
+
+        Color32[] lyPixels = new Color32[liW * liH];
+        Color32 lOClear = new Color32(0, 0, 0, 0);
+        Color32 lOBlack = new Color32(0, 0, 0, 255);
+        Color32 lOWhite = new Color32(255, 255, 255, 255);
+
+        for (int liY = 0; liY < liSrcH; liY++)
+        {
+            string lsRow = lyPattern[liY];
+
+            for (int liX = 0; liX < liSrcW; liX++)
+            {
+                char lc = lsRow[liX];
+                Color32 lOCol = lc == 'W' ? lOWhite : (lc == 'B' ? lOBlack : lOClear);
+
+                for (int liSy = 0; liSy < liScale; liSy++)
+                {
+                    int liDstY = (liSrcH - 1 - liY) * liScale + (liScale - 1 - liSy);
+
+                    for (int liSx = 0; liSx < liScale; liSx++)
+                        lyPixels[(liDstY * liW) + (liX * liScale) + liSx] = lOCol;
+                }
+            }
+        }
+
+        lOTex.SetPixels32(lyPixels);
+        lOTex.Apply();
+        mOVrFallbackCursor = lOTex;
+
+        return mOVrFallbackCursor;
     }
 }

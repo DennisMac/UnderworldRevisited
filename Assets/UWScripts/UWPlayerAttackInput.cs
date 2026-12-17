@@ -109,17 +109,21 @@ public sealed class UWPlayerAttackInput
         // THE WEAPON BUTTON: the right one in the original, the left one in the modern scheme
         // (concept per user, 2026-10-03), where the right button looks.
         InputAction lOAttackButton = AttackButton();
+        bool lbVrPressed = UWVrMode.WasCombatAttackPressedThisFrame;
+        bool lbVrHeld = UWVrMode.IsCombatAttackHeld;
+        bool lbAttackPressed = lOAttackButton.WasPressedThisFrame() || lbVrPressed;
+        bool lbAttackHeld = lOAttackButton.IsPressed() || lbVrHeld;
 
         // The press a launcher without ammunition refused ends with the button (fBeginAttack).
-        if (mbRefusedUntilRelease && !lOAttackButton.IsPressed())
+        if (mbRefusedUntilRelease && !lbAttackHeld)
             mbRefusedUntilRelease = false;
 
-        if (lOAttackButton.WasPressedThisFrame())
+        if (lbAttackPressed)
         {
             // While the gamepad's pointer drives, its trigger is the left mouse button
             // (the PadPointer context, UWInput.PadPointerTakes): the strike goes where the pointer is,
-            // as with the mouse.
-            mOState.FromPad = UWGamepad.IsFromGamepad(lOAttackButton) && !UWInput.PadPointerTakes(lOAttackButton);
+            // as with the mouse. VR combat trigger acts like pad combat: always aimed at the 3D world.
+            mOState.FromPad = lbVrPressed || (UWGamepad.IsFromGamepad(lOAttackButton) && !UWInput.PadPointerTakes(lOAttackButton));
 
             // In the classic view window; the modern scheme: on the world, not on a window of its
             // UI (a drag from a bag onto the world must not strike) - IUWUiScheme.PressAimsAtWorld.
@@ -129,7 +133,7 @@ public sealed class UWPlayerAttackInput
         }
 
         if (mOInteraction.IsCombatModeActive && !mOState.IsAttacking && !mOState.BlowPending && mOState.PressInViewport
-            && lOCharacter != null && lOCharacter.Weapon.CanAttack && lOAttackButton.IsPressed() && !UWPlayerInput.ConsumesRightClick()
+            && lOCharacter != null && lOCharacter.Weapon.CanAttack && lbAttackHeld && !UWPlayerInput.ConsumesRightClick()
             && (lOScheme == null || !lOScheme.IsWorldInputBlocked) && (mOState.FromPad || mOInteraction.MouseInWorld()))
             fBeginAttack();
 
@@ -169,8 +173,11 @@ public sealed class UWPlayerAttackInput
     {
         InputAction lOAttackButton = AttackButton();
         UWCharacter lOCharacter = fCharacter();
+        bool lbVrReleased = UWVrMode.WasCombatAttackReleasedThisFrame;
+        bool lbAttackHeld = lOAttackButton.IsPressed() || UWVrMode.IsCombatAttackHeld;
+        bool lbAttackReleased = (pbRightClickFree && lOAttackButton.WasReleasedThisFrame()) || lbVrReleased;
 
-        if (pbRightClickFree && lOAttackButton.WasReleasedThisFrame() && mOInteraction.IsCombatModeActive && mOState.IsAttacking)
+        if (lbAttackReleased && mOInteraction.IsCombatModeActive && mOState.IsAttacking)
         {
             // Releasing starts the strike animation; whether it hits is only decided
             // when it reaches its hit frame (see UWWeaponSwing.AttackConnected).
@@ -220,11 +227,11 @@ public sealed class UWPlayerAttackInput
             mOState.ClearCharge();
             mOInteraction.CancelWorldPointer();
         }
-        else if (lOAttackButton.IsPressed())
+        else if (lbAttackHeld)
         {
             fUpdateCharge(Time.deltaTime);
         }
-        else if (!lOAttackButton.IsPressed())
+        else if (!lbAttackHeld)
         {
             if (mOState.IsAttacking)
             {
@@ -422,7 +429,9 @@ public sealed class UWPlayerAttackInput
     /// <summary>The camera's pitch in degrees, positive looking up.</summary>
     private float fGetViewPitchUp()
     {
-        Camera lOCamera = Camera.main;
+        Camera lOCamera = UWVrMode.IsActive && UWVrMode.CurrentRig != null && UWVrMode.CurrentRig.XrCamera != null
+            ? UWVrMode.CurrentRig.XrCamera
+            : Camera.main;
 
         return lOCamera != null ? -Mathf.DeltaAngle(0f, lOCamera.transform.eulerAngles.x) : 0f;
     }

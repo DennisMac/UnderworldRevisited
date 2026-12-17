@@ -23,15 +23,18 @@ public sealed class UWPadEntryStepper
     /// pointer stands on the area Update was given for scrolling (UWGamepadPointer turns the wheel).</summary>
     public static bool StickYields => Time.frameCount - msiYieldFrame <= 1;
 
-    /// <summary>Put the pointer onto the first entry once the entries are there.</summary>
+    /// <summary>Put the pointer onto this entry once the entries are there.</summary>
     public bool SnapPending;
+
+    private int miSnapIndex;
 
     private bool mbStickHeld;
 
-    /// <summary>Asks for the snap when the gamepad was used last (a menu opening).</summary>
-    public void Opened()
+    /// <summary>Asks for the snap when the gamepad or VR was used last (a menu opening).</summary>
+    public void Opened(int piInitialIndex = 0)
     {
-        SnapPending = UWGamepad.IsActive;
+        SnapPending = UWGamepad.IsActive || UWVrMode.IsActive;
+        miSnapIndex = Mathf.Max(0, piInitialIndex);
         mbStickHeld = true;
     }
 
@@ -46,15 +49,24 @@ public sealed class UWPadEntryStepper
     {
         msiLastFrame = Time.frameCount;
 
+        if (pOEntries == null || pOEntries.Count == 0)
+            return;
+
+        if (UWVrMode.IsActive)
+        {
+            fUpdateVr(pOEntries);
+            return;
+        }
+
         Gamepad lOPad = Gamepad.current;
 
-        if (lOPad == null || !UWPointer.HasMouse || pOEntries == null || pOEntries.Count == 0)
+        if (lOPad == null || !UWPointer.HasMouse)
             return;
 
         if (SnapPending)
         {
             SnapPending = false;
-            fPut(pOEntries[0].center);
+            fPut(pOEntries[Mathf.Clamp(miSnapIndex, 0, pOEntries.Count - 1)].center);
             return;
         }
 
@@ -100,6 +112,34 @@ public sealed class UWPadEntryStepper
         liAt = liAt < 0 ? (liStep > 0 ? 0 : pOEntries.Count - 1) : (liAt + liStep + pOEntries.Count) % pOEntries.Count;
 
         fPut(pOEntries[liAt].center);
+    }
+
+    private void fUpdateVr(IReadOnlyList<Rect> pOEntries)
+    {
+        if (SnapPending)
+        {
+            SnapPending = false;
+            UWVrMode.SetMenuPointerPosition(pOEntries[Mathf.Clamp(miSnapIndex, 0, pOEntries.Count - 1)].center);
+            return;
+        }
+
+        int liStep = UWVrMode.MenuStepThisFrame;
+
+        if (liStep == 0)
+            return;
+
+        Vector2 lOPointer = UWPointer.Position;
+        int liAt = -1;
+
+        for (int liEntry = 0; liEntry < pOEntries.Count; liEntry++)
+        {
+            if (pOEntries[liEntry].Contains(lOPointer))
+                liAt = liEntry;
+        }
+
+        liAt = liAt < 0 ? (liStep > 0 ? 0 : pOEntries.Count - 1) : (liAt + liStep + pOEntries.Count) % pOEntries.Count;
+
+        UWVrMode.SetMenuPointerPosition(pOEntries[liAt].center);
     }
 
     /// <summary>The pointer onto an entry (UWPointer.MoveTo: ours in the game, the system's by a warp in

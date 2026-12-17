@@ -592,6 +592,19 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         mOModernInput.ModernUseThing(pOTarget, pOPickableBehind);
     }
 
+    /// <summary>Runs Modern E tap (pbDirect = false: pick up / talk / use) or hold (pbDirect = true: direct use)
+    /// along the current aim ray (VR laser in VR mode).</summary>
+    public void ModernInteract(bool pbDirect)
+    {
+        mOModernInput.ModernInteract(pbDirect);
+    }
+
+    /// <summary>Runs Modern Q look/search along the current aim ray (VR laser in VR mode).</summary>
+    public void ModernLook()
+    {
+        mOModernInput.ModernLook();
+    }
+
     /// <summary>How far the hold of E has come, 0 to 1, for the HUD; -1 while there is none to
     /// show (UWModernWorldInput).</summary>
     public float ModernUseHoldProgress => mOModernInput != null ? mOModernInput.ModernUseHoldProgress : -1f;
@@ -852,9 +865,16 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     }
 
     /// <summary>The original's aim from the pointer in the view window; the modern scheme shoots where
-    /// the free pointer stands on the world, else along the crosshair (per user, 2026-10-04).</summary>
+    /// the free pointer stands on the world, else along the crosshair (per user, 2026-10-04).
+    /// In VR, combat aiming follows where the HMD is pointed.</summary>
     public void AimMissile(int piSpeedByte, out int piHeading, out int piPitch)
     {
+        if (UWVrMode.TryGetHmdAimRay(out Ray lOHmdRay))
+        {
+            UWMissiles.AimFromDirection(lOHmdRay.direction, piSpeedByte, out piHeading, out piPitch);
+            return;
+        }
+
         if (UWControlScheme.Ui.Policy.AimSource == UWAimSource.PointerInView && GameUi != null)
         {
             UWPlayerThrow.GetPointerInView(GameUi, UWPointer.Position, out int liX, out int liY);
@@ -935,7 +955,11 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         // shape, a sprite's pixels -, past spell effects and pure logic volumes (UWWorldPicker).
         // A plain raycast took the first box, and a blood stain beside a boulder got the rock
         // hammer (per user, 2026-10-01).
-        return UWWorldPicker.Measure(Camera.main.ScreenPointToRay(pOScreenPos)).Frontmost;
+        Ray lORay = UWVrMode.TryGetWorldAimRay(out Ray lOVrRay)
+            ? lOVrRay
+            : Camera.main.ScreenPointToRay(pOScreenPos);
+
+        return UWWorldPicker.Measure(lORay).Frontmost;
     }
 
     /// <summary>
@@ -1525,6 +1549,9 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     /// </summary>
     public Ray InteractionRay()
     {
+        if (UWVrMode.TryGetWorldAimRay(out Ray lOVrRay))
+            return lOVrRay;
+
         if (UWControlScheme.Ui.Policy.AimSource == UWAimSource.PointerInView)
             return Camera.main.ScreenPointToRay(UWPointer.Position);
 

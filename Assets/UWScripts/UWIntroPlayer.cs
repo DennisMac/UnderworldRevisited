@@ -204,6 +204,19 @@ public class UWIntroPlayer : MonoBehaviour
         mOPlayback = StartCoroutine(mOVictory.Run());
     }
 
+    /// <summary>True when the most recently ended cutscene was explicitly skipped/cancelled by the player (Escape / VR Back).</summary>
+    public bool WasCancelledByUser { get; private set; }
+
+    /// <summary>Cancels a running cutscene or splash sequence immediately from VR Back / Menu.</summary>
+    public void CancelFromVr()
+    {
+        if (!IsPlaying || mbShowingVictory || Time.frameCount == miPlayStartFrame)
+            return;
+
+        WasCancelledByUser = true;
+        fFinish();
+    }
+
     public bool IsPlaying => mOPlayback != null;
 
     /// <summary>The frame a sequence last ended in (fFinish).</summary>
@@ -268,6 +281,7 @@ public class UWIntroPlayer : MonoBehaviour
         // count.
         fSetInputLock(true);
         UWPointer.IsShown = false;
+        WasCancelledByUser = false;
         mbAdvanceRequested = false;
         miPlayStartFrame = Time.frameCount;
 
@@ -277,14 +291,16 @@ public class UWIntroPlayer : MonoBehaviour
         mOOnFinished = mOSplash.AfterSplashScreens;
     }
 
-    /// <summary>Whether a key or a pad button was pressed this frame - the logos and the
+    /// <summary>Whether a key, pad button, or VR confirm/back button was pressed this frame - the logos and the
     /// victory screens move on by it.</summary>
     internal static bool WasSkipPressed()
     {
-        // Any gamepad button skips as well (UWGamepad).
+        // Any gamepad button or VR confirm/back skips as well (UWGamepad, UWVrMode).
         return (UnityEngine.InputSystem.Keyboard.current != null
             && UnityEngine.InputSystem.Keyboard.current.anyKey.wasPressedThisFrame)
-            || UWGamepad.AnyPressed(false);
+            || UWGamepad.AnyPressed(false)
+            || UWVrMode.WasUiConfirmPressedThisFrame()
+            || UWVrMode.WasUiBackPressedThisFrame();
     }
 
     /// <summary>The click that advances a running playback and Esc that ends it. The debug keys
@@ -317,12 +333,21 @@ public class UWIntroPlayer : MonoBehaviour
         // run in that same frame - that is how the click got lost (per user, 2026-09-07).
         if (IsPlaying)
         {
-            if (UWPointer.HasMouse
-                && (UWPointer.LeftPressed || UWPointer.RightPressed)
-                && Time.frameCount != miPlayStartFrame)
+            bool lbAfterStart = Time.frameCount != miPlayStartFrame;
+
+            if (!mbShowingVictory && lbAfterStart && UWVrMode.WasUiBackPressedThisFrame())
             {
-                // A cutscene's click goes to its interpreter; the logos' and the victory
-                // screens' to mbAdvanceRequested.
+                WasCancelledByUser = true;
+                fFinish();
+                return;
+            }
+
+            bool lbVrConfirm = !mbShowingVictory && lbAfterStart && UWVrMode.WasUiConfirmPressedThisFrame();
+            bool lbMouseClick = lbAfterStart && UWPointer.HasMouse && (UWPointer.LeftPressed || UWPointer.RightPressed);
+
+            if (lbMouseClick || lbVrConfirm)
+            {
+                // A cutscene's click/trigger goes to its interpreter; the logos' and victory screens' to mbAdvanceRequested.
                 if (mORunnerUw2 != null)
                     mORunnerUw2.RequestInput();
                 else if (mORunner != null)
@@ -333,7 +358,7 @@ public class UWIntroPlayer : MonoBehaviour
         }
 
         // The victory screens take every key themselves (UWVictoryScreens.fWaitForKeyOrClick).
-        if (UnityEngine.InputSystem.Keyboard.current == null || mbShowingVictory)
+        if (mbShowingVictory)
             return;
 
         // ESC CANCELS IMMEDIATELY, as in the original (reference: uimanager_mainmenu calls
@@ -346,9 +371,16 @@ public class UWIntroPlayer : MonoBehaviour
         if (IsPlaying && mORunnerUw2 != null)
         {
             if (UWBack.Takes(UWBackOwner.Cutscene))
+            {
+                WasCancelledByUser = true;
                 mORunnerUw2.RequestEscape();
-            else if (UnityEngine.InputSystem.Keyboard.current.anyKey.wasPressedThisFrame && Time.frameCount != miPlayStartFrame)
+            }
+            else if (UnityEngine.InputSystem.Keyboard.current != null
+                && UnityEngine.InputSystem.Keyboard.current.anyKey.wasPressedThisFrame
+                && Time.frameCount != miPlayStartFrame)
+            {
                 mORunnerUw2.RequestInput();
+            }
 
             return;
         }
@@ -362,6 +394,7 @@ public class UWIntroPlayer : MonoBehaviour
                 return;
             }
 
+            WasCancelledByUser = true;
             fFinish();
 
             return;
@@ -384,6 +417,7 @@ public class UWIntroPlayer : MonoBehaviour
         // the repair question starts the anvil sequence, and the same frame's click then tore
         // through all of it, which has no text line to clear the flag (per user, 2026-09-17:
         // "far too fast").
+        WasCancelledByUser = false;
         mbAdvanceRequested = false;
         miPlayStartFrame = Time.frameCount;
 
@@ -526,6 +560,7 @@ public class UWIntroPlayer : MonoBehaviour
     /// picture full screen (the 3D view's window comes with the cutscenes that use it, phase 5 part D).</summary>
     private void fPlayUw2()
     {
+        WasCancelledByUser = false;
         mbAdvanceRequested = false;
         miPlayStartFrame = Time.frameCount;
 

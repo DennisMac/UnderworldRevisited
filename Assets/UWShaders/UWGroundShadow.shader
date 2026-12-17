@@ -40,10 +40,11 @@ Shader "UW/GroundShadow"
             HLSLPROGRAM
             #pragma vertex UWVertex
             #pragma fragment UWFragment
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "UWStereoCompat.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Strength;
@@ -53,6 +54,7 @@ Shader "UW/GroundShadow"
             {
                 float4 positionOS : POSITION;
                 float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -60,11 +62,16 @@ Shader "UW/GroundShadow"
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float fogFactor : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings UWVertex(Attributes IN)
             {
                 Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 VertexPositionInputs lOPositions = GetVertexPositionInputs(IN.positionOS.xyz);
 
@@ -77,6 +84,8 @@ Shader "UW/GroundShadow"
 
             half4 UWFragment(Varyings IN) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UW_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
                 float lfDistance = length((IN.uv * 2.0) - 1.0);
 
                 // Dark core, soft falloff up to the edge of the quad.

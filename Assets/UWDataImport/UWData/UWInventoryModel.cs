@@ -346,6 +346,7 @@ namespace UWDataImport.UWData
 				return;
 
 			LoadFromSlots(pOPlayer.IsLeftHanded, pOPlayer.Equipment, pOPlayer.Backpack, pOPlayer.CarriedWeight);
+			AbsorbTrappedRunesInRuneBags();
 		}
 
 		/// <summary>
@@ -1950,6 +1951,67 @@ namespace UWDataImport.UWData
 		/// the first game's UWPlayerData learns it.</summary>
 		public Func<int, bool> LearnRuneStone { get; set; }
 
+		/// <summary>
+		/// Recovers any runestone objects that were previously stored as ordinary container contents
+		/// inside a carried Rune Bag (e.g. from an earlier VR Satchel Board build where holding Trigger
+		/// opened the Rune Bag as a regular container). Learns each trapped runestone into the rune bag
+		/// flags and removes the raw object so it appears on the Rune Tablet immediately.
+		/// </summary>
+		public int AbsorbTrappedRunesInRuneBags()
+		{
+			UWPlayerData lOPlayer = fData != null ? fData.InitialPlayer : null;
+
+			if (LearnRuneStone == null && lOPlayer == null)
+				return 0;
+
+			List<UWObject> lORuneBags = null;
+
+			foreach (UWObject lOItem in EnumerateAll())
+			{
+				if (lOItem != null && lOItem.ID == UWObjectMechanics.RuneBagId
+					&& lOItem.Contents != null && lOItem.Contents.Count > 0)
+				{
+					if (lORuneBags == null)
+						lORuneBags = new List<UWObject>();
+
+					lORuneBags.Add(lOItem);
+				}
+			}
+
+			if (lORuneBags == null)
+				return 0;
+
+			int liAbsorbed = 0;
+
+			for (int liBag = 0; liBag < lORuneBags.Count; liBag++)
+			{
+				List<UWObject> lOContents = lORuneBags[liBag].Contents;
+
+				for (int i = lOContents.Count - 1; i >= 0; i--)
+				{
+					UWObject lOInside = lOContents[i];
+
+					if (lOInside == null)
+						continue;
+
+					bool lbLearnt = LearnRuneStone != null
+						? LearnRuneStone(lOInside.ID)
+						: lOPlayer.TryLearnRuneStone(lOInside.ID);
+
+					if (lbLearnt)
+					{
+						lOContents.RemoveAt(i);
+						liAbsorbed++;
+					}
+				}
+			}
+
+			if (liAbsorbed > 0)
+				InventoryChanged?.Invoke();
+
+			return liAbsorbed;
+		}
+
 		private bool fPutIntoRuneBag(UWObject pOBag)
 		{
 			UWPlayerData lOPlayer = fData != null ? fData.InitialPlayer : null;
@@ -2082,6 +2144,10 @@ namespace UWDataImport.UWData
 			if (CursorItem == null || pOContainer == null || piIndex < 0
 				|| pOContainer.GetCategory() != UWObject.ObjectCategoryEnum.Containers)
 				return false;
+
+			// THE RUNE BAG KEEPS NO OBJECTS: a stone becomes its rune and is gone.
+			if (pOContainer.ID == UWObjectMechanics.RuneBagId)
+				return fPutIntoRuneBag(pOContainer);
 
 			if (pOContainer.Contents == null && fLevel != null)
 				pOContainer.EnsureContentsLoaded(fLevel.Masterlist);

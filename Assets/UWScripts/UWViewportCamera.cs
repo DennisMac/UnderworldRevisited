@@ -75,7 +75,7 @@ public sealed class UWViewportCamera
     /// </summary>
     internal void Apply(bool pbOriginalScheme)
     {
-        if (mOCamera == null || Screen.width <= 0 || Screen.height <= 0)
+        if (UWVrMode.IsActive || mOCamera == null || Screen.width <= 0 || Screen.height <= 0)
             return;
 
         // The projection follows the field of view again; the classic view shifts it below.

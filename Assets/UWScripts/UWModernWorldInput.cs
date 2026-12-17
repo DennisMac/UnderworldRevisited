@@ -131,7 +131,8 @@ public sealed class UWModernWorldInput
             if (mbWorldPress)
             {
                 mOWorldPressAt = lOPointer;
-                mOInteraction.AimAt(Camera.main.ScreenPointToRay(lOPointer), out mOWorldPressFront, out _, out mOWorldPressPickable);
+                Ray lORay = UWVrMode.TryGetWorldAimRay(out Ray lOVrRay) ? lOVrRay : Camera.main.ScreenPointToRay(lOPointer);
+                mOInteraction.AimAt(lORay, out mOWorldPressFront, out _, out mOWorldPressPickable);
             }
 
             return;
@@ -179,6 +180,9 @@ public sealed class UWModernWorldInput
     /// world, else at the crosshair (per user, 2026-10-04).</summary>
     public Ray AimRay()
     {
+        if (UWVrMode.TryGetWorldAimRay(out Ray lOVrRay))
+            return lOVrRay;
+
         if (IsPointerFree() && UWPointer.HasMouse && Camera.main != null)
         {
             Vector2 lOPointer = UWPointer.Position;
@@ -204,7 +208,8 @@ public sealed class UWModernWorldInput
         if (Camera.main == null)
             return null;
 
-        mOInteraction.AimAt(Camera.main.ScreenPointToRay(pOPointer), out UWEntityInfo lOFront, out string _, out UWEntityInfo lOPickable);
+        Ray lORay = UWVrMode.TryGetWorldAimRay(out Ray lOVrRay) ? lOVrRay : Camera.main.ScreenPointToRay(pOPointer);
+        mOInteraction.AimAt(lORay, out UWEntityInfo lOFront, out string _, out UWEntityInfo lOPickable);
 
         UWEntityInfo lOTarget = !Interaction.IsGeometryEntity(lOFront) ? lOFront : lOPickable;
 
@@ -241,6 +246,20 @@ public sealed class UWModernWorldInput
     public void ModernUseThing(UWEntityInfo pOTarget, UWEntityInfo pOPickableBehind)
     {
         fModernUseOn(true, pOTarget, pOPickableBehind);
+    }
+
+    /// <summary>VR / direct entry point for Modern E tap (pbDirect = false: pick up / talk / use)
+    /// or hold (pbDirect = true: direct use without picking up) along AimRay().</summary>
+    public void ModernInteract(bool pbDirect)
+    {
+        fModernUse(pbDirect);
+    }
+
+    /// <summary>VR / direct entry point for Modern Q look/search along AimRay().</summary>
+    public void ModernLook()
+    {
+        fAimAtModern(out UWEntityInfo lOFrontmost, out string lsChunk, out UWEntityInfo _);
+        mOInteraction.LookAtTarget(lOFrontmost, lsChunk);
     }
 
     /// <summary>How long E has to be held for the direct use.</summary>

@@ -161,6 +161,25 @@ public partial class UWSetupMenu : MonoBehaviour
 
     private bool mbBarShown;
 
+    /// <summary>In VR mode the top setup bar opens only when explicitly toggled (Left Menu),
+    /// preventing stray upward laser movement from locking out UWMainMenu.</summary>
+    private bool mbVrBarRequested;
+
+    public static void ToggleVrMenuBar()
+    {
+        if (msMainMenuInstance == null)
+            return;
+
+        if (msMainMenuInstance.meOpenDialog != DialogEnum.None)
+        {
+            msMainMenuInstance.meOpenDialog = DialogEnum.None;
+            msMainMenuInstance.mbVrBarRequested = false;
+            return;
+        }
+
+        msMainMenuInstance.mbVrBarRequested = !msMainMenuInstance.mbVrBarRequested;
+    }
+
     private bool mbFirstRun;
 
     private DialogEnum meOpenDialog = DialogEnum.None;
@@ -241,6 +260,12 @@ public partial class UWSetupMenu : MonoBehaviour
     /// <summary>The first-run screen: no game data found.</summary>
     public static void ShowFirstRun()
     {
+        if (UWVrMode.IsActive && UWQuestDataManager.IsQuestOrAndroid && UWVrMode.QuestSetupScreen != null)
+        {
+            UWVrMode.QuestSetupScreen.Open(pbFirstRunBlocking: true);
+            return;
+        }
+
         GameObject lOObject = new GameObject("Setup Menu");
         UWSetupMenu lOMenu = lOObject.AddComponent<UWSetupMenu>();
 
@@ -330,7 +355,25 @@ public partial class UWSetupMenu : MonoBehaviour
 
         bool lbSomethingOpen = meOpenDialog != DialogEnum.None;
 
-        if (lfMouseY <= RevealZone || lbInGameMenu)
+        if (UWVrMode.IsActive)
+        {
+            if ((lbSomethingOpen || mbVrBarRequested) && !UWLetterGrid.IsShown && !UWKeyBindings.HoldsKeys
+                && UWVrMode.WasUiBackPressedThisFrame())
+            {
+                if (lbSomethingOpen)
+                {
+                    meOpenDialog = DialogEnum.None;
+                    lbSomethingOpen = false;
+                }
+                else
+                {
+                    mbVrBarRequested = false;
+                }
+            }
+
+            mbBarShown = lbSomethingOpen || lbInGameMenu || mbVrBarRequested || fKeyNavIsActive;
+        }
+        else if (lfMouseY <= RevealZone || lbInGameMenu)
             mbBarShown = true;
         else if (!lbSomethingOpen && lfMouseY > mfBarBottom)
             mbBarShown = false;
@@ -338,7 +381,7 @@ public partial class UWSetupMenu : MonoBehaviour
         if (fKeyNavIsActive)
             mbBarShown = true;
 
-        IsCapturingInput = lbSomethingOpen || fKeyNavIsActive || (mbBarShown && lfMouseY <= mfBarBottom);
+        IsCapturingInput = lbSomethingOpen || fKeyNavIsActive || (mbBarShown && (UWVrMode.IsActive ? mbVrBarRequested : lfMouseY <= mfBarBottom));
         HasOpenPanel = lbSomethingOpen;
     }
 

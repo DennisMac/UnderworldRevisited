@@ -57,9 +57,12 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
 
     private static readonly uint msSeed = UWAutomapView.SeedFrom(System.Environment.TickCount);
 
+    private int miOpenedFrame = -10;
+
     /// <summary>Opens on the player's own level.</summary>
     public void Open(DataImport pOData)
     {
+        miOpenedFrame = Time.frameCount;
         mOData = pOData;
 
         UWLevelLoader lOLoader = UWScene.LevelLoader;
@@ -195,30 +198,49 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
         // ESCAPE, AND IN THE MODERN SCHEME START AND THE PAD'S B (2026-11-25, the gamepad on UW2): the first game's big map
         // closes by the back chain's ModernMap row (UWHotkeys group 1); the classic map keeps Escape alone, as there -
         // through the chain's ClassicMapUw2 row since cleanup plan 2's U18 (2026-11-26), not past what has the key.
-        if (UWGameScreenUw2.IsModernScheme ? UWBack.Takes(UWBackOwner.ModernMap) : UWBack.Takes(UWBackOwner.ClassicMapUw2, UWBackKey.Escape))
+        bool lbVrReady = Time.frameCount != miOpenedFrame && !UWLetterGrid.IsShown;
+
+        if ((UWGameScreenUw2.IsModernScheme ? UWBack.Takes(UWBackOwner.ModernMap) : UWBack.Takes(UWBackOwner.ClassicMapUw2, UWBackKey.Escape))
+            || (lbVrReady && UWVrMode.WasUiBackPressedThisFrame()))
         {
             Close();
+
+            if (UWVrMode.IsActive)
+                UWVrMode.SendHaptic(false, 0.12f, 0.03f);
 
             return;
         }
 
         // Either button acts (ManageDungeonMap: any command below 4).
-        if (UWPointer.LeftPressed || UWPointer.RightPressed)
+        bool lbVrConfirm = lbVrReady && UWVrMode.HasPointerPosition && UWVrMode.WasUiConfirmPressedThisFrame();
+
+        if (UWPointer.LeftPressed || UWPointer.RightPressed || lbVrConfirm)
+        {
             fClick(liX, liY);
+
+            if (lbVrConfirm)
+                UWVrMode.SendHaptic(false, 0.12f, 0.03f);
+        }
     }
 
     /// <summary>The keys of the note: Enter or a click ends it, Escape keeps it too and closes the map.</summary>
     private void fUpdateWriting()
     {
+        bool lbVrReady = Time.frameCount != miOpenedFrame && !UWLetterGrid.IsShown;
+
         // Through the back chain's MapNote row, as the first game's note (UWHudMap.fUpdateMapWriting; U18).
-        if (UWBack.Takes(UWBackOwner.MapNote))
+        if (UWBack.Takes(UWBackOwner.MapNote) || (lbVrReady && UWVrMode.WasUiBackPressedThisFrame()))
         {
             Close();
+
+            if (UWVrMode.IsActive)
+                UWVrMode.SendHaptic(false, 0.12f, 0.03f);
 
             return;
         }
 
-        if (UWTextEntry.EnterPressed || UWPointer.LeftPressed || UWPointer.RightPressed)
+        if (UWTextEntry.EnterPressed || UWPointer.LeftPressed || UWPointer.RightPressed
+            || (lbVrReady && UWVrMode.HasPointerPosition && UWVrMode.WasUiConfirmPressedThisFrame()))
         {
             fEndNote();
 

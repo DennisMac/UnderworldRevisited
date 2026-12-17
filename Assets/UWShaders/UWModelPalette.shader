@@ -53,7 +53,7 @@ Shader "UW/ModelPalette"
             HLSLPROGRAM
             #pragma vertex UWVertex
             #pragma fragment UWFragment
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma multi_compile_local_fragment _ _UW_OWN_TILE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -76,6 +76,7 @@ Shader "UW/ModelPalette"
                 // the index is the same everywhere within a face, so its interpolation
                 // does no harm.
                 float2 paletteData : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -83,11 +84,16 @@ Shader "UW/ModelPalette"
                 float4 positionCS  : SV_POSITION;
                 float3 positionWS  : TEXCOORD0;
                 float2 paletteData : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings UWVertex(Attributes IN)
             {
                 Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 VertexPositionInputs positions = GetVertexPositionInputs(IN.positionOS.xyz);
 
@@ -104,6 +110,8 @@ Shader "UW/ModelPalette"
                 #endif
                 ) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UW_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
                 // Beyond the vision grid's reach on an unlit level nothing is drawn (UWBeyondSight) - an object whole or
                 // not at all, by the cell it stands in, as the original sorts it (GAMESORT.C): its pivot, not the pixel
                 // (a bridge reaches a tenth of a tile into the next cell, per user 2026-11-25 one tile too far).
@@ -140,7 +148,7 @@ Shader "UW/ModelPalette"
             HLSLPROGRAM
             #pragma vertex DepthOnlyVertex
             #pragma fragment DepthOnlyFragment
-            #pragma target 3.0
+            #pragma target 3.5
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"

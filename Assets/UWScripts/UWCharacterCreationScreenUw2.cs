@@ -249,6 +249,32 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     /// </summary>
     private bool fFollowPress()
     {
+        if (UWVrMode.IsActive)
+        {
+            int liVrAnswer = fAnswerUnderPointer();
+
+            if (liVrAnswer >= 0)
+                fLight(liVrAnswer);
+
+            if (UWVrMode.WasUiBackPressedThisFrame())
+            {
+                fBack();
+                return true;
+            }
+
+            if (UWVrMode.WasUiConfirmPressedThisFrame())
+            {
+                int liChoose = liVrAnswer >= 0 ? liVrAnswer : miSelected;
+
+                if (liChoose >= 0)
+                    fChoose(liChoose);
+
+                return true;
+            }
+
+            return false;
+        }
+
         // The system mouse's buttons and the gamepad's (A) through UWPointer (per user 2026-11-19).
         if (!UWPointer.HasMouse)
             return false;
@@ -324,7 +350,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
     private int fAnswerUnderPointer()
     {
-        if (mOArrangement.Count == 0 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(mOFrame, UWPointer.Position, null, out Vector2 lOLocal))
+        if (mOArrangement.Count == 0 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(mOFrame, UWPointer.Position, UWVrMode.UiCamera, out Vector2 lOLocal))
             return -1;
 
         Rect lORect = mOFrame.rect;
@@ -403,7 +429,13 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         }
 
         // pickopt reads no Escape in the name: the press is the name's and goes nowhere.
-        UWBack.Takes(UWBackOwner.CharacterName);
+        // In VR, clicking Cancel on the letter grid backs out cleanly so the player is never trapped.
+        if (UWBack.Takes(UWBackOwner.CharacterName) && UWVrMode.IsActive)
+        {
+            fEndTyping();
+            fBack();
+            return;
+        }
 
         if (UWTextEntry.EnterPressed)
         {

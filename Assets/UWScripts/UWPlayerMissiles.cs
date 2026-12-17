@@ -98,7 +98,10 @@ public sealed class UWPlayerMissiles
         bool lbFired = fLaunchPlayerMissile(liAmmunitionId, lOWeapon.ID);
 
         if (lbFired)
+        {
             fInventory().TryConsumeOne(lOAmmunition);
+            UWVrMode.SendWeaponHaptic(0.45f, 0.09f);
+        }
 
         // The twang: bow and crossbow only, never the sling - and on the first game also when
         // the shot failed for lack of room (both paths of MissileRelease_seg025_9F end in it).

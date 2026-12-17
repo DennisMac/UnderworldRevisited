@@ -381,6 +381,7 @@ public sealed class UWSleepUw2 : MonoBehaviour
             lOImage.transform.SetParent(mOFlash.transform, false);
             mOFlashImage = lOImage.GetComponent<RawImage>();
             mOFlashImage.raycastTarget = false;
+            UWVrMode.RegisterCanvas(lOCanvas);
         }
 
         RectTransform lORect = (RectTransform)mOFlashImage.transform;
@@ -413,6 +414,7 @@ public sealed class UWSleepUw2 : MonoBehaviour
         lOImage.transform.SetParent(mOBlack.transform, false);
         mOBlackImage = lOImage.GetComponent<RawImage>();
         mOBlackImage.raycastTarget = false;
+        UWVrMode.RegisterCanvas(lOCanvas);
     }
 
     /// <summary>The scroll's presentation of the second game for a cast as well.</summary>

@@ -126,6 +126,8 @@ public static class UWUiKit
         lOScaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
         lOScaler.scaleFactor = 1f;
 
+        UWVrMode.RegisterCanvas(lOCanvas);
+
         return lOCanvas;
     }
 
@@ -143,6 +145,8 @@ public static class UWUiKit
 
         UWUiFit.Apply(lOObject.GetComponent<CanvasScaler>());
         lOObject.AddComponent<UWFitCanvas>();
+
+        UWVrMode.RegisterCanvas(lOCanvas);
 
         return lOCanvas;
     }

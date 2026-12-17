@@ -51,6 +51,7 @@ Shader "UW/Particle"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "UWStereoCompat.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Intensity;
@@ -64,6 +65,7 @@ Shader "UW/Particle"
                 float4 positionOS : POSITION;
                 half4 color : COLOR;
                 float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -73,11 +75,14 @@ Shader "UW/Particle"
                 float2 uv : TEXCOORD1;
                 half4 color : COLOR;
                 float fogFactor : TEXCOORD2;
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings UWVertex(Attributes IN)
             {
                 Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 VertexPositionInputs lOPositions = GetVertexPositionInputs(IN.positionOS.xyz);
 
@@ -92,6 +97,7 @@ Shader "UW/Particle"
 
             half4 UWFragment(Varyings IN) : SV_Target
             {
+                UW_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
                 // Soft disc: 1 in the centre, 0 at the edge.
                 float lfDistance = length((IN.uv * 2.0) - 1.0);
                 half lfShape = saturate((1.0 - lfDistance) / max(_Softness, 0.05));

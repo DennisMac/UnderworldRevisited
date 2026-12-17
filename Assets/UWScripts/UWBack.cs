@@ -17,6 +17,16 @@ public static class UWBack
 
     private static UWBackState meStates;
 
+    private static int msiInjectedEscapeFrame = -1;
+
+    /// <summary>Injects an Escape press for the current frame (used by VR UWLetterGrid Cancel button).</summary>
+    public static void InjectEscape()
+    {
+        msiInjectedEscapeFrame = Time.frameCount;
+        // Force fDecide() to re-evaluate this frame if it already ran earlier.
+        msiFrame = -1;
+    }
+
     /// <summary>Whether this frame's back press is the owner's - by any of its keys.</summary>
     public static bool Takes(UWBackOwner peOwner)
     {
@@ -51,7 +61,8 @@ public static class UWBack
         Keyboard lOKeyboard = Keyboard.current;
         Gamepad lOPad = Gamepad.current;
 
-        if (lOKeyboard != null && lOKeyboard.escapeKey.wasPressedThisFrame)
+        if ((lOKeyboard != null && lOKeyboard.escapeKey.wasPressedThisFrame)
+            || msiInjectedEscapeFrame == Time.frameCount)
             leKeys |= UWBackKey.Escape;
 
         // Performed, not pressed: the pad's menu button opens it when tapped, held it hides the interface

@@ -598,6 +598,19 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// <summary>The modern use key: a creature in front is talked to; TAPPED (the default) what can be taken goes into the
     /// pack, else the door or thing in front is used; HELD (pbDirect) nothing is taken, the thing in front is used - a
     /// barrel emptied where it stands, as the first game's E held. The using itself is the second game's rules.</summary>
+    /// <summary>VR / direct entry point for Modern E tap (pbDirect = false: pick up / talk / use)
+    /// or hold (pbDirect = true: direct use) along the current VR laser / pointer ray.</summary>
+    public void ModernInteract(bool pbDirect)
+    {
+        fModernUse(pbDirect);
+    }
+
+    /// <summary>VR / direct entry point for Modern Q look/search along the current VR laser / pointer ray.</summary>
+    public void ModernLook()
+    {
+        fLook();
+    }
+
     private void fModernUse(bool pbDirect)
     {
         UWEntityInfo lOPartner = fModernTalkPartner();
@@ -1018,6 +1031,9 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// (UWPointer.Position); the modern scheme's locked look aims through the middle.</summary>
     private static Ray fPointerRay(Camera pOCamera)
     {
+        if (UWVrMode.TryGetWorldAimRay(out Ray lOVrRay))
+            return lOVrRay;
+
         UnityEngine.InputSystem.Mouse lOMouse = UnityEngine.InputSystem.Mouse.current;
 
         // Free is out of the modern look (UWPointer.IsLookLocked): the system pointer stays captured, ours is the pointer.

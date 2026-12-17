@@ -212,11 +212,16 @@ public sealed class UWPlayerMelee
 
         // View pitch in degrees, positive downwards (Unity) - in the original a positive
         // value raises the area, hence the inverted sign.
+        // In VR, read world Euler angles from the HMD camera so head pitch and yaw both steer melee blows.
+        bool lbVrAim = UWVrMode.IsActive && mOHost.MeleeCamera != null;
+        Transform lOAimTransform = lbVrAim ? mOHost.MeleeCamera.transform : lOBody;
         float lfPitchDegrees = 0f;
 
         if (mOHost.MeleeCamera != null)
         {
-            lfPitchDegrees = mOHost.MeleeCamera.transform.localEulerAngles.x;
+            lfPitchDegrees = lbVrAim
+                ? mOHost.MeleeCamera.transform.eulerAngles.x
+                : mOHost.MeleeCamera.transform.localEulerAngles.x;
 
             if (lfPitchDegrees > 180f)
                 lfPitchDegrees -= 360f;
@@ -230,7 +235,7 @@ public sealed class UWPlayerMelee
         miMeleeProbeOffsetZ = (liAvatarHeight * (liSwingHeight / 3) / 3) + (int)(lfPitchUnits / 0x200);
         miMeleeProbeHeightZ = (int)lfHeightUnits;
 
-        Vector3 lOForward = new Vector3(lOBody.forward.x, 0f, lOBody.forward.z);
+        Vector3 lOForward = new Vector3(lOAimTransform.forward.x, 0f, lOAimTransform.forward.z);
 
         if (lOForward.sqrMagnitude < 0.0001f)
             lOForward = Vector3.forward;
@@ -262,7 +267,7 @@ public sealed class UWPlayerMelee
             UWTilePos lOTile = fLoader().WorldPositionToTile(lOBody.position);
             UWTilePos lOFrom = new UWTilePos((lOTile.X << 3) + UWTileQueries.WorldToEighthFloor(lOBody.position.x),
                 (lOTile.Y << 3) + UWTileQueries.WorldToEighthFloor(lOBody.position.z));
-            UWTilePos lOAt = UWAreaSpellRules.MoveAlong(lOFrom, UWPlayerThrow.GetPlayerHeading(lOBody), liRadius + 3);
+            UWTilePos lOAt = UWAreaSpellRules.MoveAlong(lOFrom, UWPlayerThrow.GetPlayerHeading(lOAimTransform), liRadius + 3);
 
             mOMeleeFrom = lOFrom;
             mOMeleeAt = lOAt;
@@ -306,6 +311,7 @@ public sealed class UWPlayerMelee
 
         // The sound and the delayed picture (UWHitFeedback.ShowWallImpact).
         mOFeedback.ShowWallImpact(lOAt, fCombat.WallSound(fWeaponKind()));
+        UWVrMode.SendWeaponHaptic(0.32f, 0.07f);
 
         return true;
     }
@@ -329,9 +335,10 @@ public sealed class UWPlayerMelee
             return false;
 
         int liProbeBottom = mOHost.MeleeFeetZPos + miMeleeProbeOffsetZ;
+        Transform lOWallFacing = UWVrMode.IsActive && mOHost.MeleeCamera != null ? mOHost.MeleeCamera.transform : lOBody;
 
         if (!lOWorld.FindWallImpact(mOMeleeAt.X, mOMeleeAt.Y, liProbeBottom, liRadius, miMeleeProbeHeightZ,
-            mOMeleeFrom.X, mOMeleeFrom.Y, UWPlayerThrow.GetPlayerHeading(lOBody), out int liX8, out int liY8, out int liZ))
+            mOMeleeFrom.X, mOMeleeFrom.Y, UWPlayerThrow.GetPlayerHeading(lOWallFacing), out int liX8, out int liY8, out int liZ))
             return false;
 
         pOAt = new Vector3(UWUnits.EighthsToWorldAxis(liX8), UWUnits.ZPosToWorld(liZ), UWUnits.EighthsToWorldAxis(liY8));
@@ -457,6 +464,8 @@ public sealed class UWPlayerMelee
 
         int liPart = UWAttackResolution.NoPart;
 
+        Transform lOFlankFacing = UWVrMode.IsActive && mOHost.MeleeCamera != null ? mOHost.MeleeCamera.transform : mOHost.MeleeFacing;
+
         if (lOCritterTarget != null && fVitals() != null)
         {
             // THE PART IS PICKED AGAINST THE BLOW'S PROBE, by the user's decision of 2026-10-12
@@ -471,14 +480,14 @@ public sealed class UWPlayerMelee
             // CalcFlankingBonus_seg022_230E_D48 from both headings in eighths, as a creature's
             // blow has it (UWCritterBrain): 0 face to face, 4 from behind.
             liFlank = UWCritterRules.GetFlankingBonus(
-                UWPlayerThrow.GetPlayerHeading(mOHost.MeleeFacing) >> 5, lOCritterTarget.FacingEighth);
+                UWPlayerThrow.GetPlayerHeading(lOFlankFacing) >> 5, lOCritterTarget.FacingEighth);
         }
         else if (fVitals() != null && lOTarget != null && lOTarget.ObjectData != null)
         {
             // compute_hitangle takes any target's heading - a door or a bench struck from its
             // back takes more (COMBAT.C, 2026-10-14).
             liFlank = UWCritterRules.GetFlankingBonus(
-                UWPlayerThrow.GetPlayerHeading(mOHost.MeleeFacing) >> 5, lOTarget.ObjectData.Heading);
+                UWPlayerThrow.GetPlayerHeading(lOFlankFacing) >> 5, lOTarget.ObjectData.Heading);
         }
 
         // The wielded weapon's Accuracy or Damage enchantment (DoPlayerWeapon), and a special weapon's power (specweap).
@@ -534,6 +543,7 @@ public sealed class UWPlayerMelee
             // are read by UWPlayerAttack.ResolveMelee, the sound chosen by UWAttackResolution
             // (cleanup step 4.9, 2026-10-18).
             UWAudioService.PlayEffectAt(lOResult.Outcome.BlockedSound, pOHitPoint);
+            UWVrMode.SendWeaponHaptic(0.28f, 0.08f);
 
             // The miss lands through the world as the player's blow with 0 (cleanup step 4.8,
             // 2026-10-18; UWCritter.OnMissedByPlayer told the mind past the body until then).
@@ -587,6 +597,11 @@ public sealed class UWPlayerMelee
         // volume. We had the volume from the damage after armour until 2026-09-22. The
         // creature's own blows (UWCritter) had it right already.
         UWAudioService.PlayEffectAt(fCombat.MeleeHitSound(liWeaponKind), pOHitPoint, lOResult.Outcome.HitVolume);
+
+        if (liDamage != 0)
+            UWVrMode.SendWeaponHaptic(lOResult.Check == UWSkillCheck.ResultEnum.CriticalSuccess ? 0.85f : 0.55f, 0.10f);
+        else
+            UWVrMode.SendWeaponHaptic(0.22f, 0.06f);
 
         // Armour that swallows the whole blow leaves no visible trace: UW.EXE
         // (AttackerAppliesFinalDamage, seg022_230E_A6B) skips the blood or flash animation and

@@ -37,6 +37,55 @@
 #ifndef UW_OWN_TILE_INCLUDED
 #define UW_OWN_TILE_INCLUDED
 
+#include "UWStereoCompat.hlsl"
+
+// Select stereo eye camera/matrix entries with constant indices [0]/[1] instead of
+// dynamic [unity_StereoEyeIndex] cbuffer indexing. DX11 FXC has an internal compiler bug
+// (error X8000: "source register relative index temp register ... uninitialized") when
+// indexing stereo cbuffer arrays across conditional branches and clip() calls in
+// fragment shaders such as UW/Billboard's DepthOnly pass with _UW_OWN_TILE.
+float3 UWStereoCameraPos()
+{
+    #if defined(USING_STEREO_MATRICES)
+    return unity_StereoEyeIndex == 0 ? unity_StereoWorldSpaceCameraPos[0] : unity_StereoWorldSpaceCameraPos[1];
+    #else
+    return _WorldSpaceCameraPos;
+    #endif
+}
+
+float3 UWStereoViewBack()
+{
+    #if defined(USING_STEREO_MATRICES)
+    return unity_StereoEyeIndex == 0 ? unity_StereoMatrixV[0][2].xyz : unity_StereoMatrixV[1][2].xyz;
+    #else
+    return UNITY_MATRIX_V[2].xyz;
+    #endif
+}
+
+float4x4 UWStereoMatrixVP()
+{
+    #if defined(USING_STEREO_MATRICES)
+    if (unity_StereoEyeIndex == 0)
+        return unity_StereoMatrixVP[0];
+    else
+        return unity_StereoMatrixVP[1];
+    #else
+    return UNITY_MATRIX_VP;
+    #endif
+}
+
+float4x4 UWStereoMatrixInvVP()
+{
+    #if defined(USING_STEREO_MATRICES)
+    if (unity_StereoEyeIndex == 0)
+        return unity_StereoMatrixInvVP[0];
+    else
+        return unity_StereoMatrixInvVP[1];
+    #else
+    return UNITY_MATRIX_I_VP;
+    #endif
+}
+
 // Set once by UWLevelLoader (UWWorldScale.TileSize and CeilingHeight). While they are zero the
 // box is only the plane at the ground, the old rule.
 float _UWOwnTileSize;
@@ -101,7 +150,17 @@ bool UWOwnTileOpenHalfPlane(float pfType, out float2 pNormal, out float pfLimit)
 
 float UWOwnTileDeviceDepth(float3 pPositionWS)
 {
-    float4 lClip = TransformWorldToHClip(pPositionWS);
+    float4 lClip = mul(UWStereoMatrixVP(), float4(pPositionWS, 1.0));
+
+    if (lClip.w <= 1.0e-5)
+    {
+        #if UNITY_REVERSED_Z
+        return 1.0;
+        #else
+        return 0.0;
+        #endif
+    }
+
     float lfDepth = lClip.z / lClip.w;
 
     #if !UNITY_REVERSED_Z
@@ -109,7 +168,7 @@ float UWOwnTileDeviceDepth(float3 pPositionWS)
     lfDepth = lfDepth * 0.5 + 0.5;
     #endif
 
-    return lfDepth;
+    return saturate(lfDepth);
 }
 
 // pPositionWS the fragment, pPivotWS the point the object stands on (its tile is the pivot's
@@ -117,7 +176,7 @@ float UWOwnTileDeviceDepth(float3 pPositionWS)
 // floor. pfDepth is the fragment's own depth (SV_POSITION.z); the result goes to SV_Depth.
 float UWOwnTileDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY, float pfDepth)
 {
-    float3 lEye = _WorldSpaceCameraPos;
+    float3 lEye = UWStereoCameraPos();
     float3 lMin;
     float3 lMax;
 
@@ -297,10 +356,10 @@ bool UWOwnTileInOpenHalf(float pfType, float2 pUV)
 
 // Whether the piece of the line from pfEnter to pfLeave (fractions of the way from the eye to the
 // pixel) is covered inside this tile. pTile is the texel: floor height and tile type.
-bool UWOwnTilePieceCovered(float2 pCell, float2 pTile, float3 pPositionWS, float pfEnter, float pfLeave)
+bool UWOwnTilePieceCovered(float3 pEye, float2 pCell, float2 pTile, float3 pPositionWS, float pfEnter, float pfLeave)
 {
-    float3 lA = lerp(_WorldSpaceCameraPos, pPositionWS, pfEnter);
-    float3 lB = lerp(_WorldSpaceCameraPos, pPositionWS, pfLeave);
+    float3 lA = lerp(pEye, pPositionWS, pfEnter);
+    float3 lB = lerp(pEye, pPositionWS, pfLeave);
     float lfType = round(pTile.g);
 
     if (lfType < 5.5 && min(lA.y, lB.y) < pTile.r - UW_STEP_TOLERANCE)
@@ -320,12 +379,16 @@ bool UWOwnTilePieceCovered(float2 pCell, float2 pTile, float3 pPositionWS, float
 
 bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
 {
+    // Read the stereo eye position once up front with constant eye selection so DX11 FXC
+    // compiles Single-Pass Instanced stereo cleanly without X8000 bytecode errors.
+    float3 lEye = UWStereoCameraPos();
+
     if (_UWFloorHeightsReady < 0.5 || _UWOwnTileSize <= 0.0)
         return false;
 
     float lfSize = _UWOwnTileSize;
     float lfHalf = lfSize * 0.5;
-    float2 lFrom = _WorldSpaceCameraPos.xz;
+    float2 lFrom = lEye.xz;
     float2 lDir = pPositionWS.xz - lFrom;
     float2 lCell = floor((lFrom + lfHalf) / lfSize);
     float2 lEnd = floor((pPositionWS.xz + lfHalf) / lfSize);
@@ -337,6 +400,7 @@ bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
     float2 lNext = (((lCell + (lStep * 0.5)) * lfSize) - lFrom) / lSafe;
     float2 lDelta = abs(lfSize / lSafe);
     float lfEnter = 0.0;
+    bool lbCovered = false;
 
     [loop]
     for (int liAt = 0; liAt < 32; liAt++)
@@ -352,10 +416,13 @@ bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
             if (all(lOwnTexel >= int2(0, 0)) && all(lOwnTexel <= int2(63, 63)))
             {
                 float2 lOwnTile = LOAD_TEXTURE2D(_UWFloorHeights, lOwnTexel).rg;
-                float lfEntryY = lerp(_WorldSpaceCameraPos, pPositionWS, lfEnter).y;
+                float lfEntryY = lerp(lEye, pPositionWS, lfEnter).y;
 
                 if (round(lOwnTile.g) < 5.5 && lOwnTile.r < UW_SOLID_TILE_FLOOR && lfEntryY < lOwnTile.r - UW_STEP_TOLERANCE)
-                    return true;
+                {
+                    lbCovered = true;
+                    break;
+                }
 
                 // THE OWN TILE'S DIAGONAL (per user 2026-11-22, UW2 level 50 from 26/55 looking north-east: two items in the
                 // open half of the diagonal 28/56 showed through its diagonal wall in Remastered and Palette colours, the
@@ -366,16 +433,19 @@ bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
                 if (lfOwnType > 1.5 && lfOwnType < 5.5)
                 {
                     float2 lOwnCorner = (lCell * lfSize) - lfHalf;
-                    float3 lEntry = lerp(_WorldSpaceCameraPos, pPositionWS, lfEnter);
+                    float3 lEntry = lerp(lEye, pPositionWS, lfEnter);
 
                     if (!UWOwnTileInOpenHalf(lfOwnType, (lEntry.xz - lOwnCorner) / lfSize))
-                        return true;
+                    {
+                        lbCovered = true;
+                        break;
+                    }
                 }
             }
         }
 
         if (all(lCell == lOwn) || all(lCell == lEnd))
-            return false;
+            break;
 
         float lfLeave = saturate(min(lNext.x, lNext.y));
 
@@ -385,15 +455,21 @@ bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
             int2 lTexel = int2(lCell);
 
             if (any(lTexel < int2(0, 0)) || any(lTexel > int2(63, 63)))
-                return false;
+                break;
 
             float2 lTile = LOAD_TEXTURE2D(_UWFloorHeights, lTexel).rg;
 
             if (lTile.r >= UW_SOLID_TILE_FLOOR)
-                return true;
+            {
+                lbCovered = true;
+                break;
+            }
 
-            if (UWOwnTilePieceCovered(lCell, lTile, pPositionWS, lfEnter, lfLeave))
-                return true;
+            if (UWOwnTilePieceCovered(lEye, lCell, lTile, pPositionWS, lfEnter, lfLeave))
+            {
+                lbCovered = true;
+                break;
+            }
         }
 
         lfEnter = lfLeave;
@@ -410,7 +486,7 @@ bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
         }
     }
 
-    return false;
+    return lbCovered;
 }
 
 // A DOOR BEFORE THE SPRITE (per user, 2026-10-12, Remastered, level 1 at 3/50 looking south-east:
@@ -430,7 +506,7 @@ float UWOwnTileDoorCrossing(float3 pPositionWS, float3 pPivotWS)
 
     float lfSize = _UWOwnTileSize;
     float lfHalf = lfSize * 0.5;
-    float2 lFrom = _WorldSpaceCameraPos.xz;
+    float2 lFrom = UWStereoCameraPos().xz;
     float2 lDir = pPositionWS.xz - lFrom;
     float2 lCell = floor((lFrom + lfHalf) / lfSize);
     float2 lEnd = floor((pPositionWS.xz + lfHalf) / lfSize);
@@ -520,7 +596,7 @@ float UWModelOwnTileDepth(float3 pPositionWS, float pfFloorY, float pfTieBias, f
         return UWOwnTileDepth(pPositionWS, lPivot, pfFloorY, pfDepth);
 
     float3 lNormal = normalize(cross(ddy(pPositionWS), ddx(pPositionWS)));
-    float3 lToEye = normalize(_WorldSpaceCameraPos - pPositionWS);
+    float3 lToEye = normalize(UWStereoCameraPos() - pPositionWS);
     float3 lAt = pPositionWS + (lToEye * (abs(lNormal.y) > 0.7 ? pfTieBias : -pfTieBias));
 
     return UWOwnTileDepth(lAt, lPivot, pfFloorY, UWOwnTileDeviceDepth(lAt));
@@ -555,148 +631,161 @@ float UWOwnTileDepthBesideTrue(float3 pPositionWS, float3 pPivotWS, float pfGrou
 float UWOwnTileSpriteDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY, float pfDepth, float pfBigRadius,
     float pfKeyBonus)
 {
-    if (_UWOwnTileSize <= 0.0)
-        return UWOwnTileDepth(pPositionWS, pPivotWS, pfGroundY, pfDepth);
+    // Read stereo eye position and normalised view forward once up front, and keep one return
+    // path so DX11 FXC compiles Single-Pass Instanced stereo cleanly without uninitialised-register
+    // bytecode errors (X8000) and remains invariant to scaled VR camera rigs.
+    float3 lEye = UWStereoCameraPos();
+    float3 lForward = normalize(-UWStereoViewBack());
+    float lfResult = pfDepth;
 
-    float3 lEye = _WorldSpaceCameraPos;
-    float3 lForward = -UNITY_MATRIX_V[2].xyz;
-
-    if (abs(lForward.x) < 1.0e-4 && abs(lForward.z) < 1.0e-4)
-        return UWOwnTileDepth(pPositionWS, pPivotWS, pfGroundY, pfDepth);
-
-    // The cardinal direction nearest to the view: "ahead" (the row step), and "right" (the column
-    // step) a quarter turn clockwise from it.
-    float2 lAhead = abs(lForward.x) >= abs(lForward.z) ? float2(sign(lForward.x), 0.0) : float2(0.0, sign(lForward.z));
-    float2 lRight = float2(lAhead.y, -lAhead.x);
-
-    float lfSize = _UWOwnTileSize;
-    float lfHalf = lfSize * 0.5;
-    float2 lTile = floor((pPivotWS.xz + lfHalf) / lfSize);
-    float2 lEyeTile = floor((lEye.xz + lfHalf) / lfSize);
-    // UNDER ITS OWN TILE'S FLOOR (per user, 2026-09-28: a thrown mushroom falling past a ledge,
-    // its centre still over the higher tile, showed over that tile's floor; in the original it is
-    // covered): the original never has an object below its tile's floor, only our physics passes
-    // through that state - the sprite keeps its true depth, and the floor covers it.
-    if (_UWFloorHeightsReady > 0.5)
+    if (_UWOwnTileSize <= 0.0 || (abs(lForward.x) < 1.0e-4 && abs(lForward.z) < 1.0e-4))
     {
-        int2 lTexel = clamp(int2(lTile), int2(0, 0), int2(63, 63));
-
-        if (pPivotWS.y < LOAD_TEXTURE2D(_UWFloorHeights, lTexel).r - UW_BELOW_FLOOR_TOLERANCE)
-            return pfDepth;
+        lfResult = UWOwnTileDepth(pPositionWS, pPivotWS, pfGroundY, pfDepth);
     }
-
-    float2 lCorner = (lTile * lfSize) - lfHalf;
-
-    // The pivot in eighths of its tile), in the view frame: x from the left side, y from the near edge.
-    float2 lLocal = saturate((pPivotWS.xz - lCorner) / lfSize);
-    float lfAcross = dot(lLocal, abs(lRight));
-    float lfAheadIn = dot(lLocal, abs(lAhead));
-
-    if (lRight.x + lRight.y < 0.0)
-        lfAcross = 1.0 - lfAcross;
-
-    if (lAhead.x + lAhead.y < 0.0)
-        lfAheadIn = 1.0 - lfAheadIn;
-
-    float lfX = min(floor(lfAcross * 8.0), 7.0);
-    float lfY = min(floor(lfAheadIn * 8.0), 7.0);
-    float lfColumn = dot(lTile - lEyeTile, lRight);
-    float lfRow = dot(lTile - lEyeTile, lAhead);
-
-    // A big object reaching out of its tile goes with the nearer row and / or the inner column.
-    float lfRadius = floor(pfBigRadius + 0.5);
-
-    if (lfRadius > 0.0)
+    else
     {
-        bool lbNearer = lfY - lfRadius < 0.0;
-        float lfReach = lfColumn > 0.0 ? lfX - lfRadius : lfX + lfRadius;
-        bool lbInner = lfColumn != 0.0 && (lfReach < 0.0 || lfReach > 7.0);
+        // The cardinal direction nearest to the view: "ahead" (the row step), and "right" (the column
+        // step) a quarter turn clockwise from it.
+        float2 lAhead = abs(lForward.x) >= abs(lForward.z) ? float2(sign(lForward.x), 0.0) : float2(0.0, sign(lForward.z));
+        float2 lRight = float2(lAhead.y, -lAhead.x);
 
-        if (lbNearer)
+        float lfSize = _UWOwnTileSize;
+        float lfHalf = lfSize * 0.5;
+        float2 lTile = floor((pPivotWS.xz + lfHalf) / lfSize);
+        float2 lEyeTile = floor((UWStereoHeadPos().xz + lfHalf) / lfSize);
+        bool lbBelowFloor = false;
+
+        // UNDER ITS OWN TILE'S FLOOR (per user, 2026-09-28: a thrown mushroom falling past a ledge,
+        // its centre still over the higher tile, showed over that tile's floor; in the original it is
+        // covered): the original never has an object below its tile's floor, only our physics passes
+        // through that state - the sprite keeps its true depth, and the floor covers it.
+        if (_UWFloorHeightsReady > 0.5)
         {
-            lfRow -= 1.0;
-            lfY += 8.0;
+            int2 lTexel = clamp(int2(lTile), int2(0, 0), int2(63, 63));
+
+            if (pPivotWS.y < LOAD_TEXTURE2D(_UWFloorHeights, lTexel).r - UW_BELOW_FLOOR_TOLERANCE)
+                lbBelowFloor = true;
         }
 
-        if (lbInner)
+        if (!lbBelowFloor)
         {
-            if (lfColumn < 0.0)
+            float2 lCorner = (lTile * lfSize) - lfHalf;
+
+            // The pivot in eighths of its tile, in the view frame: x from the left side, y from the near edge.
+            float2 lLocal = saturate((pPivotWS.xz - lCorner) / lfSize);
+            float lfAcross = dot(lLocal, abs(lRight));
+            float lfAheadIn = dot(lLocal, abs(lAhead));
+
+            if (lRight.x + lRight.y < 0.0)
+                lfAcross = 1.0 - lfAcross;
+
+            if (lAhead.x + lAhead.y < 0.0)
+                lfAheadIn = 1.0 - lfAheadIn;
+
+            float lfX = min(floor(lfAcross * 8.0), 7.0);
+            float lfY = min(floor(lfAheadIn * 8.0), 7.0);
+            float lfColumn = dot(lTile - lEyeTile, lRight);
+            float lfRow = dot(lTile - lEyeTile, lAhead);
+
+            // A big object reaching out of its tile goes with the nearer row and / or the inner column.
+            float lfRadius = floor(pfBigRadius + 0.5);
+
+            if (lfRadius > 0.0)
             {
-                lfColumn += 1.0;
-                lfX -= 8.0;
+                bool lbNearer = lfY - lfRadius < 0.0;
+                float lfReach = lfColumn > 0.0 ? lfX - lfRadius : lfX + lfRadius;
+                bool lbInner = lfColumn != 0.0 && (lfReach < 0.0 || lfReach > 7.0);
+
+                if (lbNearer)
+                {
+                    lfRow -= 1.0;
+                    lfY += 8.0;
+                }
+
+                if (lbInner)
+                {
+                    if (lfColumn < 0.0)
+                    {
+                        lfColumn += 1.0;
+                        lfX -= 8.0;
+                    }
+                    else
+                    {
+                        lfColumn -= 1.0;
+                        lfX += 8.0;
+                    }
+                }
+            }
+
+            // An animation one step nearer (pfKeyBonus); never below its tile and column slot's start.
+            float lfKey = max((lfColumn == 0.0 ? 2.0 * lfY : (lfColumn > 0.0 ? lfX + lfY + 1.0 : 8.0 - lfX + lfY)) + pfKeyBonus, -1.0);
+
+            // The near edge of the (target) tile along "ahead", the inset inside it.
+            float2 lTarget = lEyeTile + (lRight * lfColumn) + (lAhead * lfRow);
+            float2 lTargetMin = (lTarget * lfSize) - lfHalf + UW_OWN_TILE_INSET - lEye.xz;
+            float2 lTargetMax = (lTarget * lfSize) + lfHalf - UW_OWN_TILE_INSET - lEye.xz;
+            float lfFront = min(dot(lTargetMin, lAhead), dot(lTargetMax, lAhead));
+
+            float3 lPivotRay = pPivotWS - lEye;
+            float lfPivot = dot(lPivotRay.xz, lAhead);
+            bool lbOtherTile = any(abs(lTarget - lEyeTile) > 0.5);
+
+            // A pivot beside or behind the eye: the nearest of all only IN the viewer's own tile (the
+            // spider standing on him); beside him in another tile the box rule, so his own tile covers
+            // it (per user, same day: a mushroom on the lower tile beside him still showed over his floor).
+            if (lfPivot <= 1.0)
+            {
+                lfResult = lbOtherTile
+                    ? UWOwnTileDepth(pPositionWS, pPivotWS, pfGroundY, pfDepth)
+                    : UWOwnTileDeviceDepth(lEye + (lForward * (_ProjectionParams.y * 2.0)));
+            }
+            else if (lfFront <= 0.0 && lbOtherTile)
+            {
+                lfResult = UWOwnTileDepth(pPositionWS, pPivotWS, pfGroundY, pfDepth);
             }
             else
             {
-                lfColumn -= 1.0;
-                lfX += 8.0;
+                if (lfFront <= 0.0)
+                    lfFront = 0.0;
+
+                // THE COLUMN ORDER INSIDE A ROW comes before the key (per user, same day: turning, an item
+                // further back slid in front now and then - two tiles of one row were compared by their keys,
+                // which are built differently left, right and in the middle). The original paints the left
+                // columns outer to inner, then the right ones outer to inner, the viewer's column last; the
+                // later a tile, the nearer. Counted up to three columns out, which is where sprites of
+                // neighbouring columns can still overlap.
+                float lfOut = min(abs(lfColumn), 3.0);
+                float lfPainted = lfColumn == 0.0 ? 6.0 : (lfColumn < 0.0 ? 3.0 - lfOut : 6.0 - lfOut);
+                float lfSlot = ((6.0 - lfPainted) * UW_OWN_TILE_KEY_STEPS) + lfKey + 1.0;
+
+                float lfStep = lfSize * UW_OWN_TILE_SQUEEZE / (7.0 * UW_OWN_TILE_KEY_STEPS);
+                float lfTarget = lfFront + (lfSlot * lfStep) + (max(lfPivot - lfFront, 0.0) * 0.0001);
+
+                // EVERY PIXEL ON THE SAME PLANE: the vertical plane lfTarget ahead of the eye along "ahead",
+                // met by this pixel's own line of sight (per user, same day: leather armour and boots of one
+                // tile swapped places when the view turned a little - the depth was taken along each sprite's
+                // own pivot ray, and two rays side by side turn by different amounts). Two sprites at one pixel
+                // now compare by lfTarget alone, whatever the angle; the original keeps the boots in front.
+                float3 lRay = pPositionWS - lEye;
+                float lfAlong = dot(lRay.xz, lAhead);
+
+                if (lfAlong > 1.0e-3)
+                {
+                    float lfFraction = lfTarget / lfAlong;
+
+                    // Behind a door's plane crossed on the way (UWOwnTileDoorCrossing).
+                    float lfDoor = UWOwnTileDoorCrossing(pPositionWS, pPivotWS);
+
+                    if (lfDoor > 0.0)
+                        lfFraction = max(lfFraction, lfDoor + (UW_BEHIND_DOOR / max(length(lRay), 1.0e-3)));
+
+                    lfResult = UWOwnTileDeviceDepth(lEye + (lRay * lfFraction));
+                }
             }
         }
     }
 
-    // An animation one step nearer (pfKeyBonus); never below its tile and column slot's start.
-    float lfKey = max((lfColumn == 0.0 ? 2.0 * lfY : (lfColumn > 0.0 ? lfX + lfY + 1.0 : 8.0 - lfX + lfY)) + pfKeyBonus, -1.0);
-
-    // The near edge of the (target) tile along "ahead", the inset inside it.
-    float2 lTarget = lEyeTile + (lRight * lfColumn) + (lAhead * lfRow);
-    float2 lTargetMin = (lTarget * lfSize) - lfHalf + UW_OWN_TILE_INSET - lEye.xz;
-    float2 lTargetMax = (lTarget * lfSize) + lfHalf - UW_OWN_TILE_INSET - lEye.xz;
-    float lfFront = min(dot(lTargetMin, lAhead), dot(lTargetMax, lAhead));
-
-    float3 lPivotRay = pPivotWS - lEye;
-    float lfPivot = dot(lPivotRay.xz, lAhead);
-
-    // A pivot beside or behind the eye: the nearest of all only IN the viewer's own tile (the
-    // spider standing on him); beside him in another tile the box rule, so his own tile covers
-    // it (per user, same day: a mushroom on the lower tile beside him still showed over his floor).
-    if (lfPivot <= 1.0)
-    {
-        if (any(abs(lTarget - lEyeTile) > 0.5))
-            return UWOwnTileDepth(pPositionWS, pPivotWS, pfGroundY, pfDepth);
-
-        return UWOwnTileDeviceDepth(lEye + (lForward * (_ProjectionParams.y * 2.0)));
-    }
-
-    if (lfFront <= 0.0)
-    {
-        if (any(abs(lTarget - lEyeTile) > 0.5))
-            return UWOwnTileDepth(pPositionWS, pPivotWS, pfGroundY, pfDepth);
-
-        lfFront = 0.0;
-    }
-
-    // THE COLUMN ORDER INSIDE A ROW comes before the key (per user, same day: turning, an item
-    // further back slid in front now and then - two tiles of one row were compared by their keys,
-    // which are built differently left, right and in the middle). The original paints the left
-    // columns outer to inner, then the right ones outer to inner, the viewer's column last; the
-    // later a tile, the nearer. Counted up to three columns out, which is where sprites of
-    // neighbouring columns can still overlap.
-    float lfOut = min(abs(lfColumn), 3.0);
-    float lfPainted = lfColumn == 0.0 ? 6.0 : (lfColumn < 0.0 ? 3.0 - lfOut : 6.0 - lfOut);
-    float lfSlot = ((6.0 - lfPainted) * UW_OWN_TILE_KEY_STEPS) + lfKey + 1.0;
-
-    float lfStep = lfSize * UW_OWN_TILE_SQUEEZE / (7.0 * UW_OWN_TILE_KEY_STEPS);
-    float lfTarget = lfFront + (lfSlot * lfStep) + (max(lfPivot - lfFront, 0.0) * 0.0001);
-
-    // EVERY PIXEL ON THE SAME PLANE: the vertical plane lfTarget ahead of the eye along "ahead",
-    // met by this pixel's own line of sight (per user, same day: leather armour and boots of one
-    // tile swapped places when the view turned a little - the depth was taken along each sprite's
-    // own pivot ray, and two rays side by side turn by different amounts). Two sprites at one pixel
-    // now compare by lfTarget alone, whatever the angle; the original keeps the boots in front.
-    float3 lRay = pPositionWS - lEye;
-    float lfAlong = dot(lRay.xz, lAhead);
-
-    if (lfAlong <= 1.0e-3)
-        return pfDepth;
-
-    float lfFraction = lfTarget / lfAlong;
-
-    // Behind a door's plane crossed on the way (UWOwnTileDoorCrossing).
-    float lfDoor = UWOwnTileDoorCrossing(pPositionWS, pPivotWS);
-
-    if (lfDoor > 0.0)
-        lfFraction = max(lfFraction, lfDoor + (UW_BEHIND_DOOR / max(length(lRay), 1.0e-3)));
-
-    return UWOwnTileDeviceDepth(lEye + (lRay * lfFraction));
+    return lfResult;
 }
 
 #endif
