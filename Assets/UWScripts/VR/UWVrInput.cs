@@ -1114,9 +1114,18 @@ public sealed class UWVrInput : MonoBehaviour
     private void fApplyYawTurn(float pfDeltaDegrees, bool pbSnap)
     {
         if (mORig != null)
+        {
             mORig.RotateAroundHead(pfDeltaDegrees, pbSnap);
+        }
         else
-            transform.Rotate(0f, pfDeltaDegrees, 0f, Space.World);
+        {
+            UWPlayerMovement lOMovement = GetComponent<UWPlayerMovement>();
+
+            if (lOMovement != null)
+                lOMovement.TurnBy(pfDeltaDegrees);
+            else
+                transform.Rotate(0f, pfDeltaDegrees, 0f, Space.World);
+        }
     }
 
     private void fUpdateShortcuts()

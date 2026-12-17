@@ -71,6 +71,7 @@ public sealed class UWVrRig : MonoBehaviour
     [SerializeField]
     private Transform mORightHand;
 
+    private UWPlayerMovement mOMovement;
     private UWVrHandVisual mOLeftHandVisual;
     private UWVrHandVisual mORightHandVisual;
     private float mfSwimOffsetUnits;
@@ -101,6 +102,7 @@ public sealed class UWVrRig : MonoBehaviour
     private void Awake()
     {
         UWVrMode.CurrentRig = this;
+        mOMovement = GetComponent<UWPlayerMovement>();
 
         mbPreviousRunInBackground = Application.runInBackground;
         mbSavedRunInBackground = true;
@@ -118,6 +120,7 @@ public sealed class UWVrRig : MonoBehaviour
     private void OnEnable()
     {
         UWVrMode.CurrentRig = this;
+        mOMovement = GetComponent<UWPlayerMovement>();
         Application.onBeforeRender += fApplyXrNodeFallback;
         fHookXrInputSubsystems();
     }
@@ -237,7 +240,15 @@ public sealed class UWVrRig : MonoBehaviour
             return;
 
         fCompensateTrackingOffsetForYawDelta(pfDeltaDegrees);
-        transform.Rotate(0f, pfDeltaDegrees, 0f, Space.World);
+
+        if (mOMovement == null)
+            mOMovement = GetComponent<UWPlayerMovement>();
+
+        if (mOMovement != null)
+            mOMovement.TurnBy(pfDeltaDegrees);
+        else
+            transform.Rotate(0f, pfDeltaDegrees, 0f, Space.World);
+
         fUpdateCameraOffsetTransform();
 
         if (UWVrMode.UiRig != null)
