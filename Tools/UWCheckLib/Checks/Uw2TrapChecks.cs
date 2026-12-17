@@ -149,11 +149,11 @@ namespace UnderworldRevisited.Tools
 
             UWObject lOFirst = fFindTrigger(lOImport.Levels[2], 15, 53, 0x1A0);
             UWObject lOSecond = fFindTrigger(lOImport.Levels[2], 16, 53, 0x1A0);
-            int liClockBefore = UWPlayerRecordUw2.XClock(lOImport.Session.PlayerFileUw2, 1);
+            int liClockBefore = UWPlayerRecordUw2.XClock(lOImport.Session.PlayerState.Record.FileUw2, 1);
             bool lbRan = UWTrapRulesUw2.UseTrigger(null, lOFirst, UWTrapRulesUw2.MoveMode, lOHost);
 
             Check.Str("uw2 chain: level 3 15/53 sets X clock 1 from 0 to 1 and takes trap and both triggers away",
-                lbRan + " " + liClockBefore + " " + UWPlayerRecordUw2.XClock(lOImport.Session.PlayerFileUw2, 1) + " "
+                lbRan + " " + liClockBefore + " " + UWPlayerRecordUw2.XClock(lOImport.Session.PlayerState.Record.FileUw2, 1) + " "
                 + (fFindTrigger(lOImport.Levels[2], 15, 53, 0x1A0) == null) + " " + (fFindTrigger(lOImport.Levels[2], 16, 53, 0x1A0) == null)
                 + " " + (lOSecond != null),
                 "True 0 1 True True True");
@@ -168,7 +168,7 @@ namespace UnderworldRevisited.Tools
 
             UWTrapRulesUw2.UseTrigger(null, lOPoisonTrigger, UWTrapRulesUw2.MoveMode, lOPits);
             int liPoisonBefore = lOPits.Fake.Body.Numbers.Poison;
-            UWTrapRulesUw2.SetNumbered(lOImport.Session.PlayerFileUw2, 0xF4, 2, 1);
+            UWTrapRulesUw2.SetNumbered(lOImport.Session.PlayerState.Record.FileUw2, 0xF4, 2, 1);
             UWTrapRulesUw2.UseTrigger(null, lOPoisonTrigger, UWTrapRulesUw2.MoveMode, lOPits);
 
             // filter with COMOBJ's radius: a thing on the west neighbour reaches over the edge when fine x + radius is 8.
@@ -285,7 +285,7 @@ namespace UnderworldRevisited.Tools
 
             UWSaveCodec.StartNewCharacterUw2(lOImport.Session, new UWPlayerData.NewCharacter { Name = "Selfcheck" });
 
-            UWPlayerFile lOFile = lOImport.Session.PlayerFileUw2;
+            UWPlayerFile lOFile = lOImport.Session.PlayerState.Record.FileUw2;
             UWTile lOMud = lOImport.Levels[25].GetTile(58, 15);
             UWTile lOWater = null;
 
@@ -483,7 +483,7 @@ namespace UnderworldRevisited.Tools
 
             UWSaveCodec.StartNewCharacterUw2(lOImport.Session, new UWPlayerData.NewCharacter { Name = "Selfcheck" });
 
-            UWPlayerFile lOFile = lOImport.Session.PlayerFileUw2;
+            UWPlayerFile lOFile = lOImport.Session.PlayerState.Record.FileUw2;
             UWLevel lOLevel52 = lOImport.Levels[51];
             FakeTrapHost lOTombs = fUw2Host(lOImport, 51);
             UWObject lOAim = new UWObject(0x1A0) { Quality = 30, Owner = 47 };
@@ -542,9 +542,9 @@ namespace UnderworldRevisited.Tools
             fQbertPress(lOVoid, lOFirst);
 
             Check.Str("uw2 last hacks: q*bert - colour 3 learnt sends the player to the pyramid; a plate on a square of 6 steps it to 3, then round to 6",
-                string.Join("|", lOVoid.Fake.Log.FindAll(l => l.StartsWith("teleport2"))) + " " + liBefore + " "
+                string.Join("|", lOVoid.Fake.Log.FindAll(l => l.StartsWith("request"))) + " " + liBefore + " "
                 + liFirstColour + " " + UWTrapRulesUw2.FloorSlot(lOFirst),
-                "teleport2 69 49/51 falls 6 3 6");
+                "request 69 49/51 falls 6 3 6");
         }
 
         /// <summary>How many doors of all levels hold their lock behind another object (checkLock finds it in the chain).</summary>
@@ -593,7 +593,7 @@ namespace UnderworldRevisited.Tools
 
             UWSaveCodec.StartNewCharacterUw2(lOImport.Session, new UWPlayerData.NewCharacter { Name = "Selfcheck" });
 
-            UWPlayerFile lOFile = lOImport.Session.PlayerFileUw2;
+            UWPlayerFile lOFile = lOImport.Session.PlayerState.Record.FileUw2;
             UWLevel lOLevel5 = lOImport.Levels[4];
             FakeTrapHost lOFive = fUw2Host(lOImport, 4);
             UWObject lOGem = fFindTrigger(lOLevel5, 28, 39, 0x1A0);
@@ -602,15 +602,15 @@ namespace UnderworldRevisited.Tools
             UWTrapRulesUw2.SetNumbered(lOFile, UWTrapRulesUw2.GemFacetVariable, 2, 3);
             UWTrapRulesUw2.UseTrigger(null, lOGem, UWTrapRulesUw2.ChainMode, lOFive);
 
-            bool lbBounced = lOFive.Fake.Shown.Log.Contains("general " + UWTrapRulesUw2.GemOpaqueString) && !lOFive.Fake.Log.Exists(l => l.StartsWith("teleport2"));
+            bool lbBounced = lOFive.Fake.Shown.Log.Contains("general " + UWTrapRulesUw2.GemOpaqueString) && !lOFive.Fake.Log.Exists(l => l.StartsWith("request"));
 
             UWTrapRulesUw2.SetNumbered(lOFile, UWTrapRulesUw2.GemFacetVariable, 2, 0);
             UWTrapRulesUw2.UseTrigger(null, lOGem, UWTrapRulesUw2.ChainMode, lOFive);
 
             Check.Str("uw2 world hacks: level 5's gem - at facet 0 with facet 3 shown bounced back; with 0 shown to level 9 at 33/32, world 0 visited",
-                lbBounced + " " + string.Join("|", lOFive.Fake.Log.FindAll(l => l.StartsWith("teleport2"))) + " "
+                lbBounced + " " + string.Join("|", lOFive.Fake.Log.FindAll(l => l.StartsWith("request"))) + " "
                 + (UWPlayerRecordUw2.GetNumbered(lOFile, UWTrapRulesUw2.FirstQuestByte + UWTrapRulesUw2.WorldsVisitedQuestByte) & 1),
-                "True teleport2 9 33/32 1");
+                "True request 9 33/32 1");
 
             // A standing wave from 30/30 of level 1: phase 2 lifts the square two south by 2 over the target's height.
             UWLevel lOLevel1 = lOImport.Levels[0];
@@ -796,7 +796,7 @@ namespace UnderworldRevisited.Tools
 
             UWSaveCodec.StartNewCharacterUw2(lOImport.Session, new UWPlayerData.NewCharacter { Name = "Selfcheck" });
 
-            UWPlayerFile lOFile = lOImport.Session.PlayerFileUw2;
+            UWPlayerFile lOFile = lOImport.Session.PlayerState.Record.FileUw2;
 
             // Level 2, 35/30: the enter trigger sets variable 52 to 2 (set trap q0 o2 z52 h2).
             FakeTrapHost lOTwo = fUw2Host(lOImport, 1);
@@ -823,8 +823,8 @@ namespace UnderworldRevisited.Tools
             UWTrapRulesUw2.PlayerSetUp(lOLevel25.GetTile(28, 30), lOLevel25.GetTile(28, 30).FloorHeight >> 1, lODrainArrive);
 
             Check.Str("uw2 sites: level 25's 28/34 sends back who steps onto it, not who is teleported there",
-                string.Join(",", lODrainStep.Fake.Log.FindAll(s => s.StartsWith("teleport2"))) + " | "
-                + string.Join(",", lODrainArrive.Fake.Log.FindAll(s => s.StartsWith("teleport2"))), "teleport2 0 28/29 | ");
+                string.Join(",", lODrainStep.Fake.Log.FindAll(s => s.StartsWith("request"))) + " | "
+                + string.Join(",", lODrainArrive.Fake.Log.FindAll(s => s.StartsWith("request"))), "request 0 28/29 | ");
 
             // Level 3, 15/53: the enter trigger sits behind a move trigger, so the original never asks it (check_pplate); with
             // the fix (deviations.everyEnterExitTrigger) it sets variable 52 to 1, Miranda's meeting place.

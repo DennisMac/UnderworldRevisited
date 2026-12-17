@@ -218,6 +218,8 @@ public sealed class UWHudOptions
             return true;
         }
 
+        if (!UWInput.HasKeyboard && !UWVrMode.IsActive)
+            return true;
         if (UWBack.Takes(UWBackOwner.ClassicSaveName))
         {
             fEndSaveName();
@@ -542,8 +544,8 @@ public sealed class UWHudOptions
     {
         Interaction lOInteraction = mOUi.mOInteraction;
 
-        return (mOUi.mOInventory != null && (mOUi.mOInventory.CursorItem != null || mOUi.mOInventory.UseModeItem != null))
-            || (lOInteraction != null && (lOInteraction.IsSpellTargeting || lOInteraction.IsRangedTargeting));
+        return ((mOUi.mOInventory != null && mOUi.mOInventory.CursorItem != null) || UWPlayerUseOn.Current.IsOnPointer)
+            || (lOInteraction != null && (lOInteraction.PendingSpell?.IsTargeting == true || lOInteraction.IsRangedTargeting));
     }
 
     /// <summary>Partway through an action (fIsPartway): the command column takes no click (deal_with_icons).</summary>
@@ -676,7 +678,7 @@ public sealed class UWHudOptions
         mOModel.ResetKeyEntryIfPageChanged();
 
         bool lbChooseByKey = false;
-        UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (miSaveSlotTyping <= 0)
         {

@@ -19,10 +19,12 @@ using UnderworldRevisited.Build;
 /// up to 8, nothing from 48, linear in between. Stereo panning is dropped - the AdLib is
 /// mono, and it was in 1992 too.
 ///
-/// WHERE ONE HEARS FROM: Camera.main, the camera on the player's body (fListenerPosition, the one
-/// place that decides it). Not UWViewpoint.Current: that one follows a detached camera, and
-/// during Roaming Sight the sounds would then be measured from the flying eye instead of from
-/// the figure (2026-10-24, kept as it was - a change would be heard).
+/// WHERE ONE HEARS FROM: the player object's place, the session's motion core (TryGetListenerPosition, the one place that
+/// decides it), as the original measures from the player (seg014_8AE) and the rules see him (decision D21). Since
+/// 2026-12-05 (hand test 337): until then Camera.main, the camera on the body 8 units beside the core, and in noclip,
+/// where that camera is off, every sound played at full volume - all the creatures' steps of the level at once.
+/// Never UWViewpoint.Current: that one follows a detached camera, and during Roaming Sight the sounds would then be
+/// measured from the flying eye instead of from the figure (2026-10-24). Before a world (no core) Camera.main.
 /// </summary>
 public static class UWAudioService
 {
@@ -90,7 +92,7 @@ public static class UWAudioService
                     MusicEnabled = UWSoundOptions.MusicEnabled,
                     HasLoader = lOLoader != null,
                     HasWorld = lOLoader != null && lOLoader.HasWorld,
-                    WeaponDrawn = msbCombatMode || (lbGameScreenUp && UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight),
+                    WeaponDrawn = msbCombatMode || (lbGameScreenUp && UWSessionPlayer.Current != null && UWSessionPlayer.Current.IsWeaponDrawn),
                     MenuOpen = UWMainMenu.IsOpen,
                     ConversationOpen = UWConversationController.IsAnyOpen || UWConversationScreenUw2.IsOpen,
                     MapOpen = (lOUi != null && lOUi.Map != null && lOUi.Map.IsMapVisible) || UWMapScreenUw2.IsOpen,
@@ -125,9 +127,29 @@ public static class UWAudioService
     /// <summary>The distance counts in eighths of a tile (see UWSoundAttenuation).</summary>
     private const float UnitsPerTile = 8f;
 
+    /// <summary>
+    /// THE SOUNDS THE GAME ASKS FOR, for the session trace (fewer hand tests T4, 2026-12-16): an effect with its number as
+    /// asked ("e12", "e12+5" with an offset, "e12@90" at a place with the volume the distance gave), the water's rushing
+    /// begun and ended ("water", "water off") and the music's pieces ("music 3", "music off"). What the game asks, not
+    /// what the mixer took: whether the one digital channel was free depends on the real time a recording plays, and the
+    /// trace runs at its own rate. Null outside the trace.
+    /// </summary>
+    internal static System.Action<string> Heard;
+
+    /// <summary>PlayEffectAt names its effect itself (with the volume), the PlayEffect it calls then names nothing.</summary>
+    private static bool msbHeardNamed;
+
+    private static void fHeard(string psWhat)
+    {
+        Heard?.Invoke(psWhat);
+    }
+
     /// <summary>Without a position, with an offset to the entry's velocity.</summary>
     public static void PlayEffect(int piEffect, int piVelocityOffset = 0)
     {
+        if (Heard != null && !msbHeardNamed)
+            fHeard("e" + piEffect + (piVelocityOffset > 0 ? "+" : string.Empty) + (piVelocityOffset != 0 ? piVelocityOffset.ToString() : string.Empty));
+
         piEffect = fRemapUw2(piEffect);
 
         UWAudioMixer lOMixer = UWAudioMixer.Instance;
@@ -205,6 +227,8 @@ public static class UWAudioService
     /// pOFollow while that lives (FollowDigitalSource).</summary>
     public static void PlayEffectAt(int piEffect, Vector3 pOWorldPosition, int piVolumeDelta = 0, Transform pOFollow = null)
     {
+        int liAsked = piEffect;
+
         piEffect = fRemapUw2(piEffect);
 
         if (mOData == null || UWDataImport.Audio.UWSoundFolders.Of(mOData) == null || piEffect < 0 || piEffect >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count)
@@ -212,7 +236,7 @@ public static class UWAudioService
 
         Vector3 lOListener;
 
-        if (!fListenerPosition(out lOListener))
+        if (!TryGetListenerPosition(out lOListener))
         {
             PlayEffect(piEffect, piVolumeDelta);
             return;
@@ -232,7 +256,19 @@ public static class UWAudioService
         UWAudioMixer lOMixer = UWAudioMixer.Instance;
         int liTokenBefore = lOMixer != null ? lOMixer.DigitalToken : 0;
 
-        PlayEffect(piEffect, liVolume - liBase);
+        if (Heard != null)
+            fHeard("e" + liAsked + "@" + liVolume);
+
+        msbHeardNamed = true;
+
+        try
+        {
+            PlayEffect(piEffect, liVolume - liBase);
+        }
+        finally
+        {
+            msbHeardNamed = false;
+        }
 
         // update_digi_playback (uw2 sound/SOUND.C:612): digi_src type 1 (play_effect's point) or 2 (the missile
         // play_effect_on_mobile_src follows) - the first game re-reads nothing.
@@ -285,7 +321,7 @@ public static class UWAudioService
         Vector3 lOListener;
 
         if (lOTable == null || msiFollowEffect >= lOTable.Effects.Count || msiFollowEffect >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count
-            || !fListenerPosition(out lOListener))
+            || !TryGetListenerPosition(out lOListener))
             return;
 
         float lfDx = (msOFollowPoint.x - lOListener.x) / UWWorldScale.TileSize * UnitsPerTile;
@@ -301,10 +337,19 @@ public static class UWAudioService
             msiFollowToken = -1;
     }
 
-    /// <summary>Where the sounds are heard from - see the class comment. False without a main
-    /// camera (the tools' spectator): the sound then plays at full volume.</summary>
-    private static bool fListenerPosition(out Vector3 pOPosition)
+    /// <summary>Where the sounds are heard from - see the class comment: the session's player's feet, else the main
+    /// camera. False with neither: the sound then plays at full volume.</summary>
+    public static bool TryGetListenerPosition(out Vector3 pOPosition)
     {
+        UWPlayerMotion lOMotion = UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Motion : null;
+
+        if (lOMotion != null)
+        {
+            pOPosition = UWPlayerMovement.FeetPointOf(lOMotion);
+
+            return true;
+        }
+
         Camera lOCamera = Camera.main;
 
         pOPosition = lOCamera != null ? lOCamera.transform.position : Vector3.zero;
@@ -343,6 +388,12 @@ public static class UWAudioService
         if (mOData == null || UWDataImport.Audio.UWSoundFolders.Of(mOData) == null || UWSoundEffectId.Water >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count)
             return;
 
+        if (!msbWaterHeard)
+        {
+            fHeard("water");
+            msbWaterHeard = true;
+        }
+
         if (miWaterVoice >= 0 && lOMixer.IsHeldEffectPlaying(miWaterVoice))
             return;
 
@@ -359,7 +410,16 @@ public static class UWAudioService
             lOMixer.StopHeldEffect(miWaterVoice);
 
         miWaterVoice = -1;
+
+        if (msbWaterHeard)
+        {
+            fHeard("water off");
+            msbWaterHeard = false;
+        }
     }
+
+    /// <summary>The rushing was named to Heard as begun, not yet as ended.</summary>
+    private static bool msbWaterHeard;
 
     /// <summary>The voice of the water rushing, or -1 - see UpdateWaterLoop.</summary>
     private static int miWaterVoice = -1;
@@ -414,6 +474,8 @@ public static class UWAudioService
         {
             UWAudioMixer lOMixer = UWAudioMixer.Instance;
 
+            fHeard("music " + piTheme);
+
             if (lOMixer == null)
                 return;
 
@@ -426,6 +488,8 @@ public static class UWAudioService
 
         public void Stop()
         {
+            fHeard("music off");
+
             if (UWAudioMixer.Instance != null)
                 UWAudioMixer.Instance.StopMusic();
         }

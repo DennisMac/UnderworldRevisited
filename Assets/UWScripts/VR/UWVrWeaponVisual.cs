@@ -414,20 +414,21 @@ public sealed class UWVrWeaponVisual : MonoBehaviour
         {
             UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
             UWAttackUw2 lOAttack = UWAttackUw2.Current;
+            UWInventoryModel lOUw2Inv = UWSessionControllerUw2.Current.Inventory;
 
-            if (lOScreen == null || lOScreen.Inventory == null)
+            if (lOScreen == null || lOUw2Inv == null)
                 return lOSnap;
 
-            lOSnap.IsLeftHanded = lOScreen.Inventory.IsLeftHanded;
+            lOSnap.IsLeftHanded = lOUw2Inv.IsLeftHanded;
             UWArmorItemMap.BodySlot leUw2OffSlot = lOSnap.IsLeftHanded
                 ? UWArmorItemMap.BodySlot.RightHandSlot
                 : UWArmorItemMap.BodySlot.LeftHandSlot;
-            UWObject lOMain = lOScreen.Inventory.GetEquipped(lOScreen.Inventory.MainHandSlot);
-            UWObject lOOff = lOScreen.Inventory.GetEquipped(leUw2OffSlot);
+            UWObject lOMain = lOUw2Inv.GetEquipped(lOUw2Inv.MainHandSlot);
+            UWObject lOOff = lOUw2Inv.GetEquipped(leUw2OffSlot);
             lOSnap.MainHandId = lOMain != null ? lOMain.ID : UWCombat.FistObjectId;
             lOSnap.OffHandId = lOOff != null ? lOOff.ID : -1;
 
-            bool lbFight = UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight
+            bool lbFight = UWSessionPlayer.Current != null && UWSessionPlayer.Current.IsWeaponDrawn
                 && !UWConversationScreenUw2.IsOpen;
             lOSnap.IsCombatVisible = lbFight || lOScreen.IsSwinging;
             lOSnap.ReadyAmount = lOScreen.IsWeaponReady || lOScreen.IsSwinging ? 1f : (lbFight ? 0.5f : 0f);

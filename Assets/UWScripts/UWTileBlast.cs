@@ -193,17 +193,11 @@ public static class UWTileBlast
             // Otherwise its contents fall onto the tile first, and NO SMOKE FOR A CONTAINER:
             // the smoke roll sits in the branch of the things that are no door, chest, barrel
             // or bag (per user on the original 2026-10-12, a smashed chest never smokes).
-            // The second game (remove_object, uw2 combat/DAMAGE.C:104-128): a chest or barrel is used with no one (UseCont,
-            // its locks), a bag dumped silently (DumpTheBag(obj, 0)); its session has no Interaction.
-            if (pOEntity != null && UWGameRun.IsSecondGame && UWWorldViewUw2.Current != null)
-            {
-                if (UWObjectDamageRules.IsUsedWhenDestroyed(pOObject.ID))
-                    UWWorldViewUw2.Current.SpillDestroyedContainer(pOEntity);
-                else
-                    UWWorldViewUw2.Current.DumpTheBag(pOEntity, false);
-            }
-            else if (pOEntity != null && UWScene.Interaction != null)
-                UWScene.Interaction.SpillWorldContainer(pOEntity, true, false, true);
+            // remove_object's container branch of both games: the bag is dumped silently, no lock test (UWPlayerUse.
+            // SpillDestroyedBag, cleanup plan 2 E7e). A chest or barrel never comes here: it has hit points and its own
+            // ending (UWContainerDamage).
+            if (pOEntity != null)
+                UWPlayerUse.Current.SpillDestroyedBag(pOEntity);
 
             lORemains = UWObjectDamageRules.Remains.Debris;
         }
@@ -248,9 +242,11 @@ public static class UWTileBlast
     private static void fStrikePlayer(UWWorld pOWorld, UWLevelLoader pOLoader, UWTilePos pOTile, int piDiceCount,
         int piDiceRange, int piDamageType, int piAttacker)
     {
-        UWCharacter lOPlayer = UWScene.Character;
-
-        if (lOPlayer == null || pOLoader.WorldPositionToTile(lOPlayer.transform.position) != pOTile)
+        // THE PLAYER'S TILE IS THE MOTION CORE'S (the world's player; decision D21 of cleanup plan 2, a candidate of phase
+        // E step E2d, 2026-12-04): until then the tile under the eye's object, up to 8 fine units beside the core, so
+        // at a tile's very edge the blast of the neighbouring tile struck and the own tile's did not. Without a body
+        // nobody is struck.
+        if (pOWorld.Player.FeetSpot.Tile != pOTile)
             return;
 
         // Plain damage of the blast's type, no armour, no halving (UWDamageRequest.Blast, cleanup

@@ -536,6 +536,8 @@ public sealed class UWHudMap
         if (!mONotes.IsWriting)
             return false;
 
+        if (!UWInput.HasKeyboard && !UWVrMode.IsActive)
+            return true;
         // Escape takes over the text AND closes the map immediately (per user on the
         // original, 2026-09-03) - so it does not discard.
         if (UWBack.Takes(UWBackOwner.MapNote))

@@ -44,6 +44,23 @@ public class UWInventory : MonoBehaviour
         fEnsureModel();
     }
 
+    private void Start()
+    {
+        HandToSession();
+    }
+
+    /// <summary>
+    /// The first game's inventory to the current session's player (phase E step E2a, 2026-12-04): at this component's
+    /// start, and again by the loader once its session is current (UWLevelLoader.fInitialiseUi) - a Start that ran
+    /// before that handed it to the last scene's session. Not in the second game, whose inventory is its game
+    /// screen's (UWGameScreenUw2).
+    /// </summary>
+    public void HandToSession()
+    {
+        if (UnderworldRevisited.UWSettings.Game.Game != UWGame.Uw2)
+            UWGameSession.Current.PlayerState.TakeInventory(Model);
+    }
+
     private void fEnsureModel()
     {
         if (mOModel != null)
@@ -83,8 +100,6 @@ public class UWInventory : MonoBehaviour
 
     public UWObject CursorItem => Model.CursorItem;
 
-    public UWObject UseModeItem => Model.UseModeItem;
-
     public UWObject OpenContainer => Model.OpenContainer;
 
     public UWObject ParentContainer => Model.ParentContainer;
@@ -110,10 +125,6 @@ public class UWInventory : MonoBehaviour
     }
 
     // ------------------------------------------------- Forwarded rules
-
-    public void EnterUseMode(UWObject pOItem) { Model.EnterUseMode(pOItem); }
-
-    public void CancelUseMode() { Model.CancelUseMode(); }
 
     public int GetCarriedTenthStones(UWCommonObjectProperties pOProperties) { return Model.GetCarriedTenthStones(pOProperties); }
 
@@ -305,7 +316,7 @@ public class UWInventory : MonoBehaviour
         // second game fired first already). Some items are an ambush - the pouch on level 3 (49/52) carries a creation
         // trap that places a headless at 44/55.
         if (lOData != null && mOLevelLoader != null)
-            UWTriggerSystem.TryFirePickUpTrigger(lOData, mOLevelLoader, GetComponent<Interaction>());
+            UWTriggerSystem.SetOff(UWTriggerKind.PickUp, lOData, mOLevelLoader);
 
         if (lOData != null && mOLevelLoader != null && mOLevelLoader.CurrentLevel != null)
             mOLevelLoader.RemoveObjectFromWorld(lOData);

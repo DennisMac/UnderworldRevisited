@@ -55,10 +55,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
     /// <summary>The original's level number shown, 1 to 80.</summary>
     private int miLevel;
 
-    private static readonly uint msSeed = UWAutomapView.SeedFrom(System.Environment.TickCount);
-
     private int miOpenedFrame = -10;
-
     /// <summary>Opens on the player's own level.</summary>
     public void Open(DataImport pOData)
     {
@@ -98,7 +95,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
             mOCanvas.gameObject.SetActive(false);
 
         // The weapon drawn: the armed theme again (AUTOMAP.C:232).
-        if (UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight)
+        if (UWSessionControllerUw2.Current.IsFightMode)
             UWAudioService.MusicUw2?.RequestNow(UWMusicSelectorUw2.ArmedTheme);
     }
 
@@ -368,7 +365,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
             int liShown = piLevel - 1;
 
             UWAutomapPainter.Paint(lyScreen, lOLevel.AutomapTiles,
-                (piX, piY, peUse) => UWAutomapView.Random(msSeed, liShown, piX, piY, peUse), UWGame.Uw2);
+                (piX, piY, peUse) => UWAutomapView.Random(UWAutomapView.RunSeed, liShown, piX, piY, peUse), UWGame.Uw2);
         }
 
         fShowGem(pOData, lyScreen, piLevel);
@@ -525,7 +522,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
 
     private static UWPlayerFile fPlayerFile()
     {
-        return UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        return UWPlayerStore.CurrentFileUw2;
     }
 
     private static UWLevel fLevel(int piLevel)
@@ -543,7 +540,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
     private static void fShowGem(DataImport pOData, byte[] pyScreen, int piLevel)
     {
         UWGameSession lOSession = UWGameSession.Current;
-        byte[] lyRecord = lOSession != null && lOSession.PlayerFileUw2 != null ? lOSession.PlayerFileUw2.Record : null;
+        byte[] lyRecord = lOSession != null && lOSession.PlayerState.Record.FileUw2 != null ? lOSession.PlayerState.Record.FileUw2.Record : null;
         int liVisited = lyRecord != null ? lyRecord[UWPlayerRecordUw2.WorldsVisitedOffset] : 0;
 
         for (int liFacet = 0; liFacet < UWClassicLayoutUw2.Map.MiddleFacet; liFacet++)

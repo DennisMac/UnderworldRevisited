@@ -85,6 +85,15 @@ public static class UWPointer
     /// no button is down.</summary>
     public static bool HasMouse => fSystemMouse() != null || msOPadMouse != null;
 
+    /// <summary>A test run's pointer (the smoke run's spell aim, 2026-12-12): while set, Position answers it, whatever the
+    /// system's mouse does. The runs go minimized, and the second game's classic missile took its aim from wherever the
+    /// mouse stood on the desktop.
+    /// OURS IS DRAWN THERE, CAPTURED OR NOT (fewer hand tests T3, 2026-12-16): the runs go without the focus, so the
+    /// pointer stays free, and Unity drew the system pointer (ForceSoftware) into the frame where the desktop's mouse
+    /// stood - the session trace's pictures of the second game's classic screen had the cross in one run and none in
+    /// the other. While set, the system pointer is hidden and given no picture (IsDrawn, SetPicture, fWriteCursor).</summary>
+    internal static Vector2? ScriptedPosition;
+
     /// <summary>
     /// The pointer's position in screen pixels, y up: ours while captured (and while the warp at the
     /// release has not arrived), the pad's where it placed the system pointer and was used last (the
@@ -94,6 +103,9 @@ public static class UWPointer
     {
         get
         {
+            if (ScriptedPosition.HasValue)
+                return ScriptedPosition.Value;
+
             if (UWVrMode.HasPointerPosition)
                 return UWVrMode.PointerPosition;
 
@@ -441,7 +453,7 @@ public static class UWPointer
     internal static Vector2 Hotspot => msOHotspot;
 
     /// <summary>Our pointer is drawn this frame: captured (or active in VR), to be seen, not in the look mode.</summary>
-    internal static bool IsDrawn => (msOMotion.IsCaptured || (UWVrMode.IsActive && UWVrMode.HasPointerPosition))
+    internal static bool IsDrawn => (msOMotion.IsCaptured || ScriptedPosition.HasValue || (UWVrMode.IsActive && UWVrMode.HasPointerPosition))
         && msbShown && !msbLookLocked && (msOPicture != null || UWVrMode.IsActive);
 
     /// <summary>
@@ -453,7 +465,7 @@ public static class UWPointer
         msOPicture = pOPicture;
         msOHotspot = pOHotspot;
 
-        if (!msOMotion.IsCaptured && pOPicture != null && !fSystemArrow)
+        if (!msOMotion.IsCaptured && pOPicture != null && !fSystemArrow && !ScriptedPosition.HasValue)
             fHandToSystem(pOPicture, pOHotspot);
     }
 
@@ -632,7 +644,7 @@ public static class UWPointer
         if (msbPadPlaced)
             msOPadPosition = lOAt;
 
-        if (msOPicture != null && !fSystemArrow)
+        if (msOPicture != null && !fSystemArrow && !ScriptedPosition.HasValue)
             fHandToSystem(msOPicture, msOHotspot);
     }
 
@@ -644,7 +656,8 @@ public static class UWPointer
         // HIDDEN UNDER THE LOADING COVER WITHOUT A WORLD (per user, 2026-12-05: a switch to the second game showed the
         // system arrow over the black until its menu's pointer came): the launch's black, a switch, a creation's end. A
         // conversation's fade in a world keeps the pointer as it is.
-        bool lbVisible = !lbCaptured && (msbShown || fSystemArrow) && !(UWScreenUi.IsLoadingCoverShown && !UWGameRun.IsWorldRunning);
+        bool lbVisible = !lbCaptured && (msbShown || fSystemArrow) && !(UWScreenUi.IsLoadingCoverShown && !UWGameRun.IsWorldRunning)
+            && !ScriptedPosition.HasValue;
 
         if (fSystemArrow && !msbArrowWritten)
         {

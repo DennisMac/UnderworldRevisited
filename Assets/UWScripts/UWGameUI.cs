@@ -139,7 +139,7 @@ public class UWGameUI : MonoBehaviour
     /// button does not drive movement but fires the shot.</summary>
     public bool IsSpellTargeting
     {
-        get { return mOInteraction != null && mOInteraction.IsSpellTargeting; }
+        get { return mOInteraction != null && mOInteraction.PendingSpell?.IsTargeting == true; }
     }
 
     // Canvas hierarchy (built once, see fBuildCanvas()).
@@ -188,6 +188,19 @@ public class UWGameUI : MonoBehaviour
         Runes.fRefreshSelectedRunes();
     }
 
+    // Noclip turns the body's object off and with it this UI's coroutines: the view's black driver starts again here.
+    void OnEnable()
+    {
+        if (mOClassic != null)
+            mOClassic.Pictures.OnUiEnabled();
+    }
+
+    void OnDisable()
+    {
+        if (mOClassic != null)
+            mOClassic.Pictures.OnUiDisabled();
+    }
+
 	void Start ()
     {
         mCharacter = GetComponentInParent<UWCharacter>();
@@ -220,10 +233,13 @@ public class UWGameUI : MonoBehaviour
         // THE FIRST GAME BEHIND THE MODERN WINDOWS' ENTRY (IUWModernSession, Docs/UW2-PLAN.md "The modern interface
         // for UW2: one interface, two hosts"): made here, before the windows that ask through it, from this
         // object's character and interaction as the modern HUD found them until stage U3 part D (2026-11-23).
+        // NOT WHERE THE SECOND GAME'S SCREEN IS THERE ALREADY (2026-12-04): its own host is the session from its start
+        // (UWGameScreenUw2.fInit), and this Start may run after the loader's that made it. Where this one runs first, the
+        // screen's host replaces this one as it comes.
         UWCharacter lOSessionCharacter = GetComponent<UWCharacter>();
         Interaction lOSessionInteraction = GetComponent<Interaction>();
 
-        if (lOSessionCharacter != null && lOSessionInteraction != null)
+        if (lOSessionCharacter != null && lOSessionInteraction != null && UWGameScreenUw2.Current == null)
         {
             mOModernSession = new UWModernSessionUw1(this, lOSessionCharacter, lOSessionInteraction);
             UWModernUi.Session = mOModernSession;
@@ -256,6 +272,9 @@ public class UWGameUI : MonoBehaviour
 
         if (GetComponent<UWModernLayoutEditor>() == null)
             gameObject.AddComponent<UWModernLayoutEditor>();
+
+        if (GetComponent<UWModernCombatLog>() == null)
+            gameObject.AddComponent<UWModernCombatLog>();
     }
 
 	// Update is called once per frame

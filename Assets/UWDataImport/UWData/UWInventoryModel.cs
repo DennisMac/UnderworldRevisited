@@ -183,23 +183,6 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public UWObject CursorItem { get; private set; }
 
-		/// <summary>Original: the use mode (right-click on a usable item, see
-		/// UWItemDrag) - unlike CursorItem, the item stays in its place,
-		/// only its icon appears at the cursor (see UWClassicUseMode.Update). Every use ends
-		/// the mode afterwards via CancelUseMode (confirmed by user, 2026-08-27, see
-		/// UWClassicUseMode.End), as does leaving the original control scheme.</summary>
-		public UWObject UseModeItem { get; private set; }
-
-		public void EnterUseMode(UWObject pOItem)
-		{
-			UseModeItem = pOItem;
-		}
-
-		public void CancelUseMode()
-		{
-			UseModeItem = null;
-		}
-
 		/// <summary>Original: the currently opened container (bag/chest/...), no matter whether it
 		/// is currently in the backpack or still standing in the world - Contents (see UWObject) is
 		/// valid independently of the current location of the container object itself. Null
@@ -301,7 +284,7 @@ namespace UWDataImport.UWData
 				return true;
 
 			IUWInventoryVariant lOVariant = fVariant;
-			int liLimit = lOVariant != null ? lOVariant.CarryLimit(fData) : fData.InitialPlayer != null ? fData.InitialPlayer.MaxWeight : -1;
+			int liLimit = lOVariant != null ? lOVariant.CarryLimit(fData) : fData.Session.PlayerState.Record.CharacterUw1 != null ? fData.Session.PlayerState.Record.CharacterUw1.MaxWeight : -1;
 
 			if (liLimit < 0)
 				return true;
@@ -555,7 +538,6 @@ namespace UWDataImport.UWData
 			CursorItem = null;
 			CloseAllContainers();
 			ContainerScrollOffset = 0;
-			UseModeItem = null;
 
 			// Armageddon, the one caller that empties everything, sets the original's running
 			// load to 0 - so nothing of the reconciliation may stay behind.
@@ -1959,7 +1941,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public int AbsorbTrappedRunesInRuneBags()
 		{
-			UWPlayerData lOPlayer = fData != null ? fData.InitialPlayer : null;
+			UWPlayerData lOPlayer = fData != null ? fData.Session.PlayerState.Record.CharacterUw1 : null;
 
 			if (LearnRuneStone == null && lOPlayer == null)
 				return 0;
@@ -2014,7 +1996,7 @@ namespace UWDataImport.UWData
 
 		private bool fPutIntoRuneBag(UWObject pOBag)
 		{
-			UWPlayerData lOPlayer = fData != null ? fData.InitialPlayer : null;
+			UWPlayerData lOPlayer = fData != null ? fData.Session.PlayerState.Record.CharacterUw1 : null;
 			bool lbLearnt = LearnRuneStone != null
 				? LearnRuneStone(CursorItem.ID)
 				: lOPlayer != null && lOPlayer.TryLearnRuneStone(CursorItem.ID);

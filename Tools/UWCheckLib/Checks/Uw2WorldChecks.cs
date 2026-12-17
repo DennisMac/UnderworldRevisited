@@ -164,9 +164,50 @@ namespace UnderworldRevisited.Tools
             UWPlayerRecordUw2.SetXClock(lOFile, 0, 8);
             Check.Int("x_clock: clock 0 moves the game clock two steps", UWPlayerRecordUw2.GameClock(lOFile), 2 * UWPlayerRecordUw2.DayStepClock);
 
+            fCheckXClockReachesVitals();
+
             lOFile.Record[UWPlayerRecordUw2.BodyByteOffset] = (3 << 2) | 2;
             Check.Int("head: female body 3", UWPlayerRecordUw2.BodyPortrait(lOFile), 8);
             Check.Str("name", UWPlayerRecordUw2.Name(lOFile), UWPlayerRecordUw2.NoSaveName);
+        }
+
+        /// <summary>
+        /// x_clock 0 IN A CONVERSATION HANDS THE VITALS THE MOVED CLOCK AT ONCE (cleanup plan 2, phase E step E3d): the
+        /// session's player's vitals keep the clock and write it back, so the built-in gives them the record's; another
+        /// x clock leaves the vitals' clock alone, and a session without vitals is no trouble.
+        /// </summary>
+        private static void fCheckXClockReachesVitals()
+        {
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw2);
+            UWPlayerVitals lOVitals = new UWPlayerVitals(null);
+            UWConversationFunctionTable.Entry lOEntry;
+
+            UWSaveCodec.StartNewCharacterUw2(lOSession, new UWPlayerData.NewCharacter { Name = "Selfcheck" });
+
+            if (!UWGameProfiles.Uw2.ConversationFunctions.TryGet("x_clock", out lOEntry))
+            {
+                Check.Bool("x_clock: bound in the second game", false, true);
+
+                return;
+            }
+
+            UWConversationSession lOTalk = new UWConversationSession(null, null, 1, null, lOSession);
+            int liStart = UWPlayerRecordUw2.GameClock(lOSession.PlayerState.Record.FileUw2);
+
+            lOEntry.Function(lOTalk, new UWConversationFunctionTable.Call("x_clock", 0, new List<int> { 0, UWPlayerRecordUw2.XClock(lOSession.PlayerState.Record.FileUw2, 0) + 1 }, null, null));
+            Check.Str("x_clock: without vitals the record's clock moves a step, nothing else",
+                (UWPlayerRecordUw2.GameClock(lOSession.PlayerState.Record.FileUw2) - liStart) + "", UWPlayerRecordUw2.DayStepClock + "");
+
+            lOSession.PlayerState.TakeVitals(lOVitals, new UWArmourProtection.Status());
+            lOVitals.TakeClock(UWPlayerRecordUw2.GameClock(lOSession.PlayerState.Record.FileUw2));
+
+            lOEntry.Function(lOTalk, new UWConversationFunctionTable.Call("x_clock", 0, new List<int> { 0, UWPlayerRecordUw2.XClock(lOSession.PlayerState.Record.FileUw2, 0) + 2 }, null, null));
+            Check.Str("x_clock: clock 0 - the vitals have the record's moved clock at once",
+                (lOVitals.ClockValue - liStart) + " " + (UWPlayerRecordUw2.GameClock(lOSession.PlayerState.Record.FileUw2) - liStart), (3 * UWPlayerRecordUw2.DayStepClock) + " " + (3 * UWPlayerRecordUw2.DayStepClock));
+
+            lOEntry.Function(lOTalk, new UWConversationFunctionTable.Call("x_clock", 0, new List<int> { 5, 7 }, null, null));
+            Check.Str("x_clock: another clock - the vitals' clock stays",
+                (lOVitals.ClockValue - liStart) + " " + UWPlayerRecordUw2.XClock(lOSession.PlayerState.Record.FileUw2, 5), (3 * UWPlayerRecordUw2.DayStepClock) + " 7");
         }
 
         private static UWNpc fTalker(int piWho, int piAttitude, int piGoal, int piTarget, bool pbAlly)
@@ -373,22 +414,23 @@ namespace UnderworldRevisited.Tools
 
             // make_noise (footsteps and strokes): the gap at a slow and a fast walk, the feet in turn on floor and on
             // slippery ice, a stroke on the 15th call only, nothing in the air.
-            UWPlayerNoiseRulesUw2 lONoise = new UWPlayerNoiseRulesUw2();
-            string lsNoise = UWPlayerNoiseRulesUw2.Gap(0x30) + " " + UWPlayerNoiseRulesUw2.Gap(0x400) + " "
-                + lONoise.Call(false, false, false, 0, 0x100, 1000, false, out int liVolume) + "/" + liVolume + " "
-                + lONoise.Call(false, false, false, 0, 0x100, 1000, false, out _) + " "
-                + lONoise.Call(false, false, false, 0, 0x100, 2000, false, out _) + " "
-                + lONoise.Call(false, false, false, 2, 0x100, 3000, false, out _).ToString("X") + " "
-                + lONoise.Call(false, true, false, 0, 0x100, 9000, false, out _);
+            IUWTerrainVariant lISecond = UWGameProfiles.Uw2.Terrain;
+            UWPlayerNoiseRules lONoise = new UWPlayerNoiseRules();
+            string lsNoise = UWPlayerNoiseRules.Gap(0x30) + " " + UWPlayerNoiseRules.Gap(0x400) + " "
+                + lONoise.Call(lISecond, false, false, false, 0, 0x100, 1000, false, out int liVolume) + "/" + liVolume + " "
+                + lONoise.Call(lISecond, false, false, false, 0, 0x100, 1000, false, out _) + " "
+                + lONoise.Call(lISecond, false, false, false, 0, 0x100, 2000, false, out _) + " "
+                + lONoise.Call(lISecond, false, false, false, 2, 0x100, 3000, false, out _).ToString("X") + " "
+                + lONoise.Call(lISecond, false, true, false, 0, 0x100, 9000, false, out _);
             int liStrokes = 0;
             int liFirst = -1;
 
             // Into the water just after a footstep (its gap still running): the first stroke on the third call anyway.
-            lONoise.Call(false, false, false, 0, 0x100, 19990, false, out _);
+            lONoise.Call(lISecond, false, false, false, 0, 0x100, 19990, false, out _);
 
             for (int liCall = 1; liCall <= 30; liCall++)
             {
-                if (lONoise.Call(true, false, false, 0, 0x100, 20000, false, out _) == UWPlayerNoiseRulesUw2.StrokeSound)
+                if (lONoise.Call(lISecond, true, false, false, 0, 0x100, 20000, false, out _) == UWPlayerNoiseRules.StrokeSound)
                 {
                     liStrokes++;
 
@@ -478,7 +520,7 @@ namespace UnderworldRevisited.Tools
                         if (lOTrap == null || lOTrap.ID != UWTeleportUw2.TrapId)
                             continue;
 
-                        UWTeleportUw2.Target lOTarget = UWTeleportUw2.Decode(lOTrap);
+                        UWTravelTarget lOTarget = UWTeleportUw2.Decode(lOTrap);
                         int liLevel = UWTeleportUw2.LevelOf(lOTarget, lOLevel.LevelNumber);
                         UWLevel lOTo = liLevel >= 1 && liLevel <= pOWorld.Levels.Count ? pOWorld.Levels[liLevel - 1] : null;
                         UWTile lOAt = lOTo != null ? lOTo.GetTile(lOTarget.TileX, lOTarget.TileY) : null;
@@ -508,7 +550,7 @@ namespace UnderworldRevisited.Tools
                 "0 5/6 True True 4000 False 7");
         }
 
-        private static string fDescribe(UWTeleportUw2.Target pOTarget)
+        private static string fDescribe(UWTravelTarget pOTarget)
         {
             return pOTarget.Level + " " + pOTarget.TileX + "/" + pOTarget.TileY + " " + pOTarget.Falls + " " + pOTarget.HasHeading + " "
                 + pOTarget.Heading.ToString("X4") + " " + pOTarget.AutomapOff;
@@ -654,7 +696,7 @@ namespace UnderworldRevisited.Tools
 
             for (int liRune = 0; liRune < UWPlayerRecordUw2.RuneCount; liRune++)
             {
-                if (UWPlayerRecordUw2.HasRune(pOFile, liRune))
+                if (UWPlayerRecord.HasRune(pOFile, liRune))
                     lsRunes.Add(liRune.ToString());
             }
 
@@ -743,7 +785,7 @@ namespace UnderworldRevisited.Tools
             try
             {
                 UWGameSession lOSession = UWSaveCodec.Load(pOData, psSave);
-                UWPlayerFile lOPlayer = lOSession.PlayerFileUw2;
+                UWPlayerFile lOPlayer = lOSession.PlayerState.Record.FileUw2;
                 byte[] lyPlayerBefore = lOPlayer != null ? lOPlayer.ToBytes() : null;
                 int liX = lOPlayer != null ? UWPlayerRecordUw2.PositionX(lOPlayer) : (UWGameProfileUw2.NewGameTileX << 8) + 0x80;
                 int liY = lOPlayer != null ? UWPlayerRecordUw2.PositionY(lOPlayer) : (UWGameProfileUw2.NewGameTileY << 8) + 0x80;
@@ -754,7 +796,7 @@ namespace UnderworldRevisited.Tools
 
                 bool lbSound = lOPlayer == null || UWPlayerRecordUw2.SoundOn(lOPlayer);
                 bool lbMusic = lOPlayer == null || UWPlayerRecordUw2.MusicOn(lOPlayer);
-                string lsError = UWSaveCodec.SaveUw2(lOSession, lsScratch, "round trip", liLevel, liX, liY, liZ, liHeading, lbSound, lbMusic);
+                string lsError = UWSaveCodec.Save(lOSession, lsScratch, new UWSaveCodecUw2(liLevel, liX, liY, liZ, liHeading, lbSound, lbMusic), "round trip");
                 UWArk lOAfter = UWArk.Read(Path.Combine(lsScratch, "LEV.ARK"), UWArk.LayoutEnum.Uw2);
                 List<string> lsChanged = new List<string>();
 

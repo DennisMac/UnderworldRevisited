@@ -168,11 +168,11 @@ public sealed class UWVrCombatReticle : MonoBehaviour
         if (UWGameRun.IsSecondGame)
         {
             UWAttackUw2 lOAttack = UWAttackUw2.Current;
-            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+            UWInventoryModel lOInv = UWSessionControllerUw2.Current.Inventory;
 
-            if (lOScreen != null && lOScreen.Inventory != null)
+            if (lOInv != null)
             {
-                UWObject lOWeapon = lOScreen.Inventory.GetEquipped(lOScreen.Inventory.MainHandSlot);
+                UWObject lOWeapon = lOInv.GetEquipped(lOInv.MainHandSlot);
                 int liId = lOWeapon != null ? lOWeapon.ID : -1;
                 pbRanged = liId == 0x18 || liId == 0x19 || liId == 0x1A || liId == 0x1F;
             }

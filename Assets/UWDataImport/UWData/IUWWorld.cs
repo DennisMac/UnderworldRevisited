@@ -44,19 +44,12 @@ namespace UWDataImport.UWData
 		/// <summary>The player's body: where it stands and looks.</summary>
 		IUWPlayerAvatar Player { get; }
 
-		/// <summary>The plain move to a level and tile - stairs, a moongate, a spell: the arrival
-		/// search (new_player_pos) decides where the player lands, and a move right after another is
-		/// refused for a moment.</summary>
-		void TravelTo(int piLevelIndex, int piTileX, int piTileY);
-
-		/// <summary>A teleport trap's move (do_teleport): on the same level the target must have room
-		/// by the first search before anyone moves, else nothing happens; then TravelTo. The trap
-		/// host has always used this one, the spell host TravelTo - kept apart on purpose.</summary>
-		void TeleportTo(int piLevelIndex, int piTileX, int piTileY);
-
-		/// <summary>The second game's teleport trap for the player (do_teleport and new_player_pos, UWTeleportUw2): the
-		/// walk carries the move out, with its fall, heading and map scrap (G3 part H1, 2026-11-13).</summary>
-		void TeleportSecondGame(UWTeleportUw2.Target pOTarget);
+		/// <summary>THE PLAYER'S MOVE TO ANOTHER PLACE, the one entry of both games (phase E2 step E8a; do_teleport, core
+		/// UWLevelTravel.Request): on the level the player is on the target must have room by the strict search, else
+		/// nothing happens and the answer is false; the move is recorded and made at the next tick's start
+		/// (new_player_pos), or at once when the target says so. Until E8a four entries (TravelTo, TeleportTo,
+		/// TravelAtNextFrame, TeleportSecondGame).</summary>
+		bool Travel(UWTravelTarget pOTarget);
 
 		/// <summary>SET_INVIS (G3 part H6, the hack trap 39): the picture of the object with this index in the level's
 		/// list shown or hidden. The invisible bit itself is the data's and the rule's (UWWorldObjects.SetHidden writes
@@ -323,19 +316,9 @@ namespace UWDataImport.UWData
 
 		public IUWDoors Doors => mOInner.Doors;
 
-		public void TravelTo(int piLevelIndex, int piTileX, int piTileY)
+		public bool Travel(UWTravelTarget pOTarget)
 		{
-			mOInner.TravelTo(piLevelIndex, piTileX, piTileY);
-		}
-
-		public void TeleportTo(int piLevelIndex, int piTileX, int piTileY)
-		{
-			mOInner.TeleportTo(piLevelIndex, piTileX, piTileY);
-		}
-
-		public void TeleportSecondGame(UWTeleportUw2.Target pOTarget)
-		{
-			mOInner.TeleportSecondGame(pOTarget);
+			return mOInner.Travel(pOTarget);
 		}
 
 		public void SetObjectHidden(int piObject, bool pbHidden)

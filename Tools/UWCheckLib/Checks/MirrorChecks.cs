@@ -46,19 +46,19 @@ namespace UnderworldRevisited.Tools
             UWPlayerVitals lOHealing = fMirrorVitals(lOHost, 30, 20, 10, 5, false);
 
             for (int liTick = 0; liTick < 48; liTick++)
-                lOHealing.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                lOHealing.RunGameTick(0);
 
             Check.Str("situations: 48 ticks of healing and mana", fVitalsLine(lOHealing), "10/30 8/20");
 
             lOHost.Regeneration = UWWornRegeneration.HealthBit | UWWornRegeneration.ManaBit;
 
             for (int liTick = 0; liTick < 5; liTick++)
-                lOHealing.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                lOHealing.RunGameTick(0);
 
             Check.Str("situations: five ticks with both regeneration rings", fVitalsLine(lOHealing), "15/30 13/20");
 
             for (int liTick = 0; liTick < 30; liTick++)
-                lOHealing.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                lOHealing.RunGameTick(0);
 
             Check.Str("situations: the rings stop at the maxima", fVitalsLine(lOHealing), "30/30 20/20");
 
@@ -68,7 +68,7 @@ namespace UnderworldRevisited.Tools
             lOPoisoned.ApplyPoison(4);
 
             for (int liTick = 0; liTick < 15; liTick++)
-                lOPoisoned.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                lOPoisoned.RunGameTick(0);
 
             Check.Str("situations: a poison of 4 over fifteen ticks", fVitalsLine(lOPoisoned) + " poison " + lOPoisoned.Poison,
                 "20/30 20/20 poison 0");
@@ -106,6 +106,13 @@ namespace UnderworldRevisited.Tools
             UWDamagePipeline.Apply(lOPotion, UWDamageRequest.Plain(29, UWDamageTypes.None));
             lOPotion.HealFully();
             Check.Str("situations: Greater Heal (the mana above the maximum stays)", fVitalsLine(lOPotion), "30/30 99/20");
+            // The second game's change of level: restore_mana(ThePlayer, 0) caps it (E8f, D47; where it works at all is
+            // IUWPlayerVariant.MayRestoreMana's, pinned in the game profile checks).
+            lOPotion.CapManaOnLevelChange();
+            Check.Str("situations: a change of level caps the mana (restore_mana 0)", fVitalsLine(lOPotion), "30/30 20/20");
+            lOPotion.SpendMana(5);
+            lOPotion.CapManaOnLevelChange();
+            Check.Str("situations: below the maximum the change of level adds nothing", fVitalsLine(lOPotion), "30/30 15/20");
 
             // A level-up recomputes the maxima and leaves the current values (player_compute).
             UWPlayerVitals.StartValues lOStrong = UWPlayerVitals.StartValues.Default;
@@ -170,7 +177,7 @@ namespace UnderworldRevisited.Tools
                     lOVitals.SpendMana(4);
 
                     for (int liTick = 0; liTick < 24; liTick++)
-                        lOVitals.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                        lOVitals.RunGameTick(0);
 
                     string lsBefore = fVitalsLine(lOVitals);
 
@@ -496,8 +503,6 @@ namespace UnderworldRevisited.Tools
             public int WornRegeneration => 0;
 
             public bool IsInMotionState => false;
-
-            public bool IsChargingAttack => false;
 
             public int GetArmourAt(int piPart) => 0;
 

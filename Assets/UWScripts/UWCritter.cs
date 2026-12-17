@@ -31,7 +31,7 @@ using UnderworldRevisited.Build;
 /// names: the position after a step and the goal a conversation or spell script sets.
 /// </summary>
 [RequireComponent(typeof(UWDamageable))]
-public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender
+public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCombatLogged
 {
     /// <summary>What the animation slot of the brain's Motion amounts to, for the callers
     /// that still ask (UWDebugOverlay). Kept as an adapter over the record: Pursuing and
@@ -330,7 +330,7 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender
 
     /// <summary>The logical position of the body (the picture may still be catching up): the
     /// record's spot as a world point - for the view, the effects and the remains. The record is
-    /// the position (UWWorldSync captures it since cleanup step 4.8, 2026-10-18).</summary>
+    /// the position (the world's capture since cleanup step 4.8, 2026-10-18; UWWorldCapture.CaptureLevel since E11b-1).</summary>
     public Vector3 BodyPosition => mOBody;
 
     /// <summary>Is this a water creature? For UWCritterAnimator, which has to lift its image
@@ -478,7 +478,7 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender
     /// record change only at the update.</summary>
     private void Update()
     {
-        if (mfPictureSeconds <= 0f || UWCharacter.TimeIsFrozen)
+        if (mfPictureSeconds <= 0f || UWSessionPlayer.IsTimeFrozen)
             return;
 
         float lfFraction = (Time.time - mfPictureStart) / mfPictureSeconds;
@@ -614,6 +614,13 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender
         fShowHeldMotion();
     }
 
+    /// <summary>The record's z went with its floor (UWTrapEffects.MoveCreaturesWithFloor): the picture by the difference,
+    /// where it glides - as the trap host's own walk over the views did until E9b.</summary>
+    public void FollowFloor(int piOldZPos, int piNewZPos)
+    {
+        transform.position += Vector3.up * (UWUnits.ZPosToWorld(piNewZPos) - UWUnits.ZPosToWorld(piOldZPos));
+    }
+
     /// <summary>The world point of the record: the centre of its eighth, its zpos, a swimmer
     /// lowered by its offset.</summary>
     private Vector3 fBodyFromRecord()
@@ -703,7 +710,7 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender
     {
         // The second game asks the player's last swing whoever struck (do_damage's player_weapon, OtherHitSound).
         if (pOOutcome.Hit)
-            UWAudioService.PlayEffectAt(UWGameSession.Current.Game.Combat.OtherHitSound(UWAttackUw2.LastPlayerWeaponKind), mOBody, pOOutcome.HitVolume);
+            UWAudioService.PlayEffectAt(UWGameSession.Current.Game.Combat.OtherHitSound(UWGameSession.Current.PlayerState.LastWeaponKind), mOBody, pOOutcome.HitVolume);
         else
             UWAudioService.PlayEffectAt(pOOutcome.BlockedSound, mOBody);
     }
@@ -808,6 +815,9 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender
     /// <summary>This creature as the defender of a blow - the actor's (UWCreatureActor); a
     /// creature never initialised answers as the body's single values.</summary>
     UWDefenderKind IUWAttackDefender.DefenderKind => UWDefenderKind.Creature;
+
+    /// <summary>The combat log names the defender by the actor (Todo 11.11).</summary>
+    UWCreatureActor IUWCombatLogged.LoggedActor => mOActor;
 
     int IUWAttackDefender.Defence => mOActor != null ? ((IUWAttackDefender)mOActor).Defence
         : (mODamageable != null ? mODamageable.Defence : 0);

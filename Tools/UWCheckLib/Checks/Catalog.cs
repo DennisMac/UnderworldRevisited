@@ -26,6 +26,8 @@ namespace UnderworldRevisited.Tools
             lOCatalog.Add("Determinism", pOContext => fCheckDeterminism(pOContext), false, "meta", "pin");
             lOCatalog.Add("RulesAssembly", pOContext => fCheckRulesAssembly(pOContext), false, "meta", "pin");
             lOCatalog.Add("ToolsBuild", pOContext => fCheckToolsBuild(), false, "meta");
+            lOCatalog.Add("UnityTime", pOContext => fCheckUnityTime(pOContext), false, "meta", "pin");
+            lOCatalog.Add("DeviceReads", pOContext => fCheckDeviceReads(pOContext), false, "meta", "input");
             lOCatalog.Add("Load", pOContext => fCheckLoad(pOContext), false, "env");
             lOCatalog.Add("Levels", pOContext => fCheckLevels(pOContext.Data), true, "env");
             lOCatalog.Add("SaveBytes", pOContext => fCheckSaveBytes(pOContext), false, "save", "pin");
@@ -105,6 +107,7 @@ namespace UnderworldRevisited.Tools
             lOCatalog.Add("ObjectLimit", pOContext => fCheckObjectLimit(pOContext.Data), true, "level", "original");
             lOCatalog.Add("SleepCreatures", pOContext => fCheckSleepCreatures(), false, "sleep", "path", "original");
             lOCatalog.Add("Night", pOContext => fCheckNight(), false, "sleep", "original");
+            lOCatalog.Add("NightFlow", pOContext => fCheckNightFlow(), false, "sleep", "uw2");
             lOCatalog.Add("DyingCreature", pOContext => fCheckDyingCreatureKept(pOContext.Data), true, "brain", "data", "original").MutatesData = true;
             lOCatalog.Add("BrainRound2", pOContext => fCheckBrainRound2(), false, "brain", "original");
             lOCatalog.Add("NoAttacker", pOContext => fCheckDamageWithoutAttacker(), false, "brain", "trap", "original");
@@ -173,6 +176,8 @@ namespace UnderworldRevisited.Tools
             lOCatalog.Add("Look", pOContext => fCheckLook(pOContext.Data), true, "inventory", "original");
             lOCatalog.Add("LookCatalog", pOContext => fCheckLookCatalog(pOContext), true, "inventory", "text", "original", "pin");
             lOCatalog.Add("ItemSpellDecode", pOContext => fCheckItemSpellDecode(pOContext), true, "inventory", "original", "pin");
+            lOCatalog.Add("UseClasses", pOContext => fCheckUseClasses(pOContext), true, "inventory", "original", "pin");
+            lOCatalog.Add("Teleports", pOContext => fCheckTeleportPins(pOContext), true, "level", "original", "pin");
             lOCatalog.Add("Class11Pin", pOContext => fCheckClass11Pin(pOContext), true, "magic", "original", "pin");
             lOCatalog.Add("AreaSpellPin", pOContext => fCheckAreaSpellPin(pOContext), false, "magic", "original", "pin");
             lOCatalog.Add("MusicMachinePin", pOContext => fCheckMusicMachinePin(pOContext), false, "sound", "original", "pin");
@@ -181,6 +186,10 @@ namespace UnderworldRevisited.Tools
             lOCatalog.Add("ItemWeightPin", pOContext => fCheckItemWeightPin(pOContext), true, "inventory", "original", "pin");
             lOCatalog.Add("MoveAlongPin", pOContext => fCheckMoveAlongPin(pOContext), false, "magic", "original", "pin");
             lOCatalog.Add("CompassTurnPin", pOContext => fCheckCompassTurnPin(pOContext), false, "hud", "original", "pin");
+            lOCatalog.Add("LayoutEdit", pOContext => fCheckLayoutEdit(pOContext), false, "hud", "modern", "pin");
+            lOCatalog.Add("ModernModelPin", pOContext => fCheckModernModelPin(pOContext), false, "hud", "modern", "pin");
+            lOCatalog.Add("InventoryHitPin", pOContext => fCheckInventoryHitPin(pOContext), false, "hud", "inventory", "uw2", "pin");
+            lOCatalog.Add("FlaskComposePin", pOContext => fCheckFlaskComposePin(pOContext), false, "hud", "uw2", "pin");
             lOCatalog.Add("ScreenParts", pOContext => fCheckScreenParts(pOContext), false, "hud", "uw2");
             lOCatalog.Add("WorldObjectSpell", pOContext => fCheckWorldObjectSpell(pOContext.Data), true, "inventory", "spell", "original");
             lOCatalog.Add("WorldEdit", pOContext => fCheckWorldEdit(pOContext), true, "level", "original").MutatesData = true;
@@ -215,9 +224,19 @@ namespace UnderworldRevisited.Tools
             lOCatalog.Add("DamagePipeline", pOContext => fCheckDamagePipeline(), false, "player", "combat", "damage", "original");
             lOCatalog.Add("AttackResolution", pOContext => fCheckAttackResolution(), false, "combat", "damage", "original");
             lOCatalog.Add("Death", pOContext => fCheckDeath(), false, "player", "original");
+            lOCatalog.Add("DeathFlow", pOContext => fCheckDeathFlow(), false, "player", "session");
+            lOCatalog.Add("EndFlow", pOContext => fCheckEndFlow(), false, "session", "story");
             lOCatalog.Add("TerrainRules", pOContext => fCheckTerrainRules(), false, "player", "time", "original");
             lOCatalog.Add("VoidRules", pOContext => fCheckVoidRules(), false, "player", "level", "original");
             lOCatalog.Add("WorldScheduler", pOContext => fCheckWorldScheduler(), false, "time", "session");
+            lOCatalog.Add("SessionClock", pOContext => fCheckSessionClock(), false, "time", "session");
+            lOCatalog.Add("GameTick", pOContext => fCheckGameTick(), false, "time", "session");
+            lOCatalog.Add("RockGather", pOContext => fCheckRockGather(pOContext.Data), true, "time", "session", "world");
+            lOCatalog.Add("LateTriggers", pOContext => fCheckLateTriggers(pOContext.Data), true, "time", "session", "trap");
+            lOCatalog.Add("TerrainStep", pOContext => fCheckTerrainStep(pOContext.Data), true, "time", "session", "player");
+            lOCatalog.Add("MovementStep", pOContext => fCheckMovementStep(pOContext.Data), true, "time", "session", "player");
+            lOCatalog.Add("PlayerTick", pOContext => fCheckPlayerTick(), false, "time", "session");
+            lOCatalog.Add("SavedTime", pOContext => fCheckSavedTime(), false, "time", "session");
             lOCatalog.Add("TriggerPacer", pOContext => fCheckTriggerPacer(), false, "time", "trap");
             lOCatalog.Add("EndgameSequence", pOContext => fCheckEndgameSequence(), false, "time", "level", "original");
             lOCatalog.Add("Story", pOContext => fCheckStory(pOContext.Data), true, "world", "shrine", "original");
@@ -283,6 +302,8 @@ namespace UnderworldRevisited.Tools
             lOCatalog.Add("XbrScaler", pOContext => fCheckXbrScaler(), false, "render");
             lOCatalog.Add("Archives", pOContext => fCheckArchives(pOContext), false, "uw2", "format");
             lOCatalog.Add("Uw2Levels", pOContext => fCheckUw2Levels(pOContext), false, "uw2", "format");
+            lOCatalog.Add("MovingDoors", pOContext => fCheckMovingDoors(pOContext), false, "uw2", "doors", "original");
+            lOCatalog.Add("CombatLog", pOContext => fCheckCombatLog(pOContext), true, "combat", "log").MutatesData = true;
             lOCatalog.Add("PlayerFiles", pOContext => fCheckPlayerFiles(pOContext), false, "uw2", "format");
             lOCatalog.Add("Uw2Files", pOContext => fCheckUw2Files(pOContext), false, "uw2", "format");
             lOCatalog.Add("Uw2Models", pOContext => fCheckUw2Models(pOContext), false, "uw2", "format");

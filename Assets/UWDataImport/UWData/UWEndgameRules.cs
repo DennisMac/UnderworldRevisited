@@ -34,6 +34,10 @@ namespace UWDataImport.UWData
 		/// <summary>Garamon's bones carry this owner value.</summary>
 		public const int GaramonBonesOwner = 0x3E;
 
+		/// <summary>The bones a death of the player leaves carry this owner (uw1 SKILLS.C:855, bones->ol.f.owner = 0x3F;
+		/// E10f D59).</summary>
+		public const int BonesOwner = 0x3F;
+
 		/// <summary>The grave number of "The empty grave of Garamon" ...</summary>
 		public const int GaramonGrave = 0x21;
 
@@ -256,7 +260,8 @@ namespace UWDataImport.UWData
 		public const int TalismansAfterVictory = 0xFF;
 
 		/// <summary>
-		/// check_victory's test (game/SKILLS.C, run every frame from editor_dispatch): the talisman
+		/// check_victory's test (game/SKILLS.C, the 3D view's change handler 10, run when its bit is set -
+		/// UWGameSession.StepVictory since phase E step E4b-8; every frame until then): the talisman
 		/// counter (quest 36) at 0 starts the journey through the moongate into the void, however
 		/// it got there. Until 2026-10-18 ours launched from the impact of the last talisman alone
 		/// and set 0xFF at once, so a save with the counter at 0 left the player on his level

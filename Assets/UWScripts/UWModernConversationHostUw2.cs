@@ -44,9 +44,7 @@ public sealed class UWModernConversationHostUw2 : IUWModernConversationHost
     /// screen stays after it, and the preview must not show the last partner.</summary>
     private UWConversationScreenUw2 fRunning => IsTalking ? fTalk : null;
 
-    public FilterMode Filter => FilterMode.Point;
-
-    public UWGameUI TextUi => null;
+    public UWTextureLook.FilterEnum Filter => UWTextureLook.FilterEnum.None;
 
     public bool IsTalking => UWConversationScreenUw2.IsOpen && UWConversationScreenUw2.IsModern;
 
@@ -67,12 +65,12 @@ public sealed class UWModernConversationHostUw2 : IUWModernConversationHost
     {
         get
         {
-            UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+            UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
             if (lOFile != null && !string.IsNullOrEmpty(UWPlayerRecordUw2.Name(lOFile)))
                 return UWPlayerRecordUw2.Name(lOFile);
 
-            UWPlayerData lOPlayer = Data != null ? Data.InitialPlayer : null;
+            UWPlayerData lOPlayer = Data != null ? Data.Session.PlayerState.Record.CharacterUw1 : null;
 
             return lOPlayer != null && !string.IsNullOrEmpty(lOPlayer.Name) ? lOPlayer.Name : "Avatar";
         }
@@ -80,9 +78,9 @@ public sealed class UWModernConversationHostUw2 : IUWModernConversationHost
 
     /// <summary>The player's head in HEADS.GR as this game's conversation screen takes it (UWPlayerRecordUw2.BodyPortrait), the
     /// first game's rule without a player file.</summary>
-    public int PreviewPlayerPortrait => UWGameSession.Current != null && UWGameSession.Current.PlayerFileUw2 != null
-        ? UWPlayerRecordUw2.BodyPortrait(UWGameSession.Current.PlayerFileUw2)
-        : UWConversationLayout.PlayerPortrait(Data != null ? Data.InitialPlayer : null);
+    public int PreviewPlayerPortrait => UWPlayerStore.CurrentFileUw2 != null
+        ? UWPlayerRecordUw2.BodyPortrait(UWPlayerStore.CurrentFileUw2)
+        : UWConversationLayout.PlayerPortrait(Data != null ? Data.Session.PlayerState.Record.CharacterUw1 : null);
 
     /// <summary>The preview's partner: Lord British (whoami 142, block 7's 159 by GetPartnerNameIndex), his name in the game's
     /// own text and his head CHARHEAD 141 (whoami less one, as strt_converse) - per user 2026-11-24, the first game's preview
@@ -198,7 +196,7 @@ public sealed class UWModernConversationHostUw2 : IUWModernConversationHost
 
         if (!mOPreviewHeads.TryGetValue(lOHead, out Texture2D lOTexture) || lOTexture == null)
         {
-            lOTexture = UWTextureFactory.FromPicture(UWPicture.FromOpaque(lOHead), Filter, "UW2 conversation preview head");
+            lOTexture = UWTextureFactory.FromPicture(UWPicture.FromOpaque(lOHead), UWTextureFilter.ToUnity(Filter), "UW2 conversation preview head");
             mOPreviewHeads[lOHead] = lOTexture;
         }
 
@@ -219,7 +217,7 @@ public sealed class UWModernConversationHostUw2 : IUWModernConversationHost
 
     public Texture2D Leather(int piWidth, int piHeight, int piVariant)
     {
-        return UWModernHudArt.BuildRampBack(Data.Textures, piWidth, piHeight, StoneShades, UWModernBacks.Get(UWModernLayout.ElementEnum.Conversation), Filter, piVariant);
+        return UWModernHudArt.BuildRampBack(Data.Textures, piWidth, piHeight, StoneShades, UWModernBacks.Get(UWModernLayout.ElementEnum.Conversation), UWTextureFilter.ToUnity(Filter), piVariant);
     }
 
     public Texture2D SlotPicture()

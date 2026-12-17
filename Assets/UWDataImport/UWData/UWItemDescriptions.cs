@@ -106,7 +106,7 @@ namespace UWDataImport.UWData
 			lsName += EnchantmentSuffix(lOEnchantment, liLore, lIGrammar);
 
 			// WHO OWNS IT is included: "a sword belonging to a knight". The field is
-			// the same one theft depends on (see UWWorldPickup.ReportTheft) - whoever takes it
+			// the same one theft depends on (see UWTheftRules.ThingGrabbed) - whoever takes it
 			// upsets those named, and afterwards the addition is no longer shown.
 			lsName += DescribeOwner(pOItem, pOData);
 
@@ -168,8 +168,8 @@ namespace UWDataImport.UWData
 		/// identify_inv.</summary>
 		public static List<UWObject> ItemObjectList(DataImport pOData, UWLevel pOLevel)
 		{
-			if (pOData != null && pOData.IsSavegame && pOData.InitialPlayer != null)
-				return pOData.InitialPlayer.InventoryRecords;
+			if (pOData != null && pOData.IsSavegame && pOData.Session.PlayerState.Record.CharacterUw1 != null)
+				return pOData.Session.PlayerState.Record.CharacterUw1.InventoryRecords;
 
 			return pOLevel != null ? pOLevel.Masterlist : null;
 		}

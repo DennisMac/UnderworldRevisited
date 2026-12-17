@@ -38,10 +38,7 @@ public sealed class UWVictoryScreens
 
         if (mOView.DrawFullScreenBitmap(UWTexture.TextureTypes.WIN2))
         {
-            if (fIsUw2)
-                fDrawVictoryStatsUw2();
-            else
-                fDrawVictoryStats();
+            UWFrontEnd.OfData(mOPlayer.Data).DrawVictoryStats(this);
             mOView.ShowPicture();
             yield return fWaitForKeyOrClick();
         }
@@ -105,12 +102,12 @@ public sealed class UWVictoryScreens
     /// the name sat a little too high (per user, 2026-09-14). Now as head, everything one
     /// font height lower (assumption, not exactly visible in the original because of DOSBox).
     /// </summary>
-    private void fDrawVictoryStats()
+    internal void DrawStats()
     {
         DataImport lOData = mOPlayer.Data;
         UWFont lOFont = lOData.Fonts.Get(UWFonts.FontType.CharacterGeneration);
         UWCharacter lOCharacter = UWScene.Character;
-        UWPlayerData lOPlayer = lOData.InitialPlayer;
+        UWPlayerData lOPlayer = lOData.Session.PlayerState.Record.CharacterUw1;
 
         if (lOFont == null || !lOFont.IsLoaded || lOCharacter == null)
             return;
@@ -172,8 +169,6 @@ public sealed class UWVictoryScreens
         mOView.UploadPicture();
     }
 
-    private bool fIsUw2 => mOPlayer.Data != null && mOPlayer.Data.GameData != null && mOPlayer.Data.GameData.Profile.Game == UWGame.Uw2;
-
     /// <summary>The second game's WIN2 lines (uw2 game/SKILLS.C game_stats, UW2 plan phase 5 part D).</summary>
     private const int Uw2FirstLineY = 0xAB;
 
@@ -209,12 +204,12 @@ public sealed class UWVictoryScreens
     /// skills in three; "AND CHEATED ON THEIR CHARACTER" when strength, dexterity and intelligence add up to more than
     /// 64. FONT_CHAR in colour 0x52 of palette 7 (display_screen(7, 8) left it), the days the clock / 0x1C2000 / 12.
     /// </summary>
-    private void fDrawVictoryStatsUw2()
+    internal void DrawStatsUw2()
     {
         DataImport lOData = mOPlayer.Data;
         UWFont lOFont = lOData.Fonts.Get(UWFonts.FontType.CharacterGeneration);
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
-        UWPlayerVitals lOVitals = UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
+        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
+        UWPlayerVitals lOVitals = UWSessionPlayer.CurrentVitals;
 
         if (lOFont == null || !lOFont.IsLoaded || lOFile == null || lOVitals == null)
             return;

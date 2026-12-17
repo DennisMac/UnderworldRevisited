@@ -58,7 +58,7 @@ namespace UWDataImport.UWData
 		UWTilePos ViewTile { get; }
 
 		/// <summary>The player as a blow's defender, his status refreshed first: the defender
-		/// (UWPlayerCombatant), his feet and his body's height in zpos. False without a player.</summary>
+		/// (UWPlayerDefender), his feet and his body's height in zpos. False without a player.</summary>
 		bool TryGetPlayerAsDefender(out IUWAttackDefender pIDefender, out int piFeetZ, out int piBodyHeightZ);
 
 		// ------------------------------------------------- Melee (CheckForAttackHit)
@@ -84,9 +84,6 @@ namespace UWDataImport.UWData
 		/// <summary>The impact flash and sound where the blow met the world (the miss sound is the
 		/// attacker's view's).</summary>
 		void ShowBlowOnWorld(UWCreatureActor pOAttacker, in UWMeleeContact pOContact);
-
-		/// <summary>Sound 4 at the bashed door with this volume.</summary>
-		void ShowDoorBashed(in UWMeleeContact pOContact, int piVolume);
 
 		// ------------------------------------------------- Missiles
 

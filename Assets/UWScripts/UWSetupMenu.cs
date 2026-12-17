@@ -326,7 +326,7 @@ public partial class UWSetupMenu : MonoBehaviour
         if (meOpenDialog == DialogEnum.RemasteredEffects && UWBack.Takes(UWBackOwner.SetupEffects))
             meOpenDialog = DialogEnum.None;
 
-        UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeyboard = UWInput.Keyboard;
 
         // In the second game's session F10 makes camp as in the first game's play (per user, 2026-11-02: it opened the
         // bar and nobody slept); over its options panel it is the bar's. The bar shows over that panel only, as in
@@ -486,6 +486,10 @@ public partial class UWSetupMenu : MonoBehaviour
     private void fOpenDialog(DialogEnum peDialog)
     {
         fCloseDialogs();
+
+        if (peDialog == DialogEnum.Game)
+            fStartGameWindowWatch();
+
         fOnOpening(peDialog);
         meOpenDialog = peDialog;
     }
@@ -1670,10 +1674,13 @@ public partial class UWSetupMenu : MonoBehaviour
     /// </summary>
     private void fDrawGameDialog(float pfWidth)
     {
+        fTakeInstallationSearch();
+
         Rect lODialog = fDialogOnScreen(pfWidth, fMaxWidth(800f, mOPassPages.InnerNeeded(fGamePage) + ScrollBarRoom), 150f, 280f, 54f);
         float lfLeft = lODialog.x + 20f;
 
         fDrawPageScrolled(lODialog, fGamePage, 54f);
+        fReportGameWindowWatch();
 
         string lsQuit = UWText.T("setup.game.quit");
 

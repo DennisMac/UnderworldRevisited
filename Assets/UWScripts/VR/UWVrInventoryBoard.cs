@@ -645,15 +645,11 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         }
 
         // 2. Carried item waiting in Use-On-Target mode (e.g. oil flask, anvil, key).
-        if (UWModernBags.Instance != null && UWModernBags.Instance.IsUsing)
+        if (UWPlayerUseOn.Current.IsWaiting)
         {
-            if (lOTargetItem != null && lOInv != null)
+            if (lOTargetItem != null)
             {
-                UWObject lOUsing = UWModernBags.Instance.UsingItem;
-
-                if (!lOInv.UseOn(lOUsing, lOTargetItem))
-                    UWModernBags.Instance.CancelUse();
-
+                UWPlayerUseOn.Current.ApplyOnCarried(lOTargetItem);
                 UWVrMode.SendHaptic(pbHandLeft, 0.20f, 0.045f);
             }
 

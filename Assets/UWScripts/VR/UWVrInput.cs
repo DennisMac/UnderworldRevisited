@@ -513,7 +513,8 @@ public sealed class UWVrInput : MonoBehaviour
         }
         else if (UWGameRun.IsSecondGame)
         {
-            IsCombatModeActive = UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
+            IsCombatModeActive = UWDataImport.UWData.UWSessionPlayer.Current != null
+                && UWDataImport.UWData.UWSessionPlayer.Current.IsWeaponDrawn;
         }
         else
         {
@@ -522,9 +523,8 @@ public sealed class UWVrInput : MonoBehaviour
 
         if (UWGameRun.IsSecondGame)
         {
-            IsWeaponHandLeft = UWGameScreenUw2.Current != null
-                && UWGameScreenUw2.Current.Inventory != null
-                && UWGameScreenUw2.Current.Inventory.IsLeftHanded;
+            IsWeaponHandLeft = UWSessionControllerUw2.Current.Inventory != null
+                && UWSessionControllerUw2.Current.Inventory.IsLeftHanded;
         }
         else
         {
@@ -1530,19 +1530,7 @@ public sealed class UWVrInput : MonoBehaviour
 
     private static void fCancelWaitingSpell()
     {
-        if (UWGameRun.IsSecondGame)
-        {
-            if (UWAttackUw2.Current != null)
-            {
-                UWAttackUw2.Current.CancelSpellTarget();
-                UWAttackUw2.Current.CancelSpellMissile();
-            }
-        }
-        else if (UWScene.Interaction != null)
-        {
-            UWScene.Interaction.CancelPendingSpell();
-        }
-
+        UWPendingSpell.Current?.Cancel();
         UWVrMode.SendHaptic(false, 0.10f, 0.03f);
     }
 
@@ -1602,8 +1590,8 @@ public sealed class UWVrInput : MonoBehaviour
     private static bool fHasCursorItem()
     {
         if (UWGameRun.IsSecondGame)
-            return UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null
-                && UWGameScreenUw2.Current.Inventory.CursorItem != null;
+            return UWSessionControllerUw2.Current.Inventory != null
+                && UWSessionControllerUw2.Current.Inventory.CursorItem != null;
 
         return UWScene.Interaction != null && UWScene.Interaction.Inventory != null
             && UWScene.Interaction.Inventory.CursorItem != null;
@@ -1631,10 +1619,7 @@ public sealed class UWVrInput : MonoBehaviour
         if (UWModernBags.Instance != null && UWModernBags.Instance.IsUsing)
             return true;
 
-        if (UWGameRun.IsSecondGame && UWAttackUw2.Current != null && UWAttackUw2.Current.UseOnItem != null)
-            return true;
-
-        return false;
+        return UWPlayerUseOn.Current.IsWaiting;
     }
 
     private static bool fTryApplyWaitingUseOn()

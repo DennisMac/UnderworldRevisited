@@ -153,6 +153,46 @@ namespace UnderworldRevisited.Tools
                     && UWGogInstall.IsSupportedExe(lsExe, UWGameProfiles.Uw2) && !UWGogInstall.IsSupportedExe(lsExe, UWGameProfiles.Uw1), true);
 
                 fCheckSecondGameScreens(lsData);
+
+                // A NEW EXTRACTION KEEPS A SAVE (2026-12-06): up to 0.31.1 the second game without an installation of its
+                // own saved into this folder, and the next extraction deleted it with the folder. A slot written in,
+                // the marker changed as another image would, extracted again.
+                string lsMarker = Path.Combine(lsGameFolder, UWGogInstall.MarkerFileName);
+                string lsMarkerText = File.ReadAllText(lsMarker);
+
+                fWriteSlot(lsGameFolder, "SAVE3", new System.DateTime(2026, 12, 6));
+                File.WriteAllText(lsMarker, lsMarkerText + "|another image");
+
+                // THE SHARE DONE (2026-12-06, the busy line): reported from 0 of the whole to the whole, never backwards.
+                long llFirst = -1L, llLast = -1L, llTotal = -1L;
+                int liReports = 0;
+                bool lbForward = true;
+
+                string lsAgain = UWGogInstall.EnsureExtracted(psImage, lsCacheRoot, UWGameProfiles.Uw2, out lsError, (plDone, plTotal) =>
+                {
+                    if (liReports++ == 0)
+                        llFirst = plDone;
+
+                    lbForward &= plDone >= llLast && (llTotal < 0L || plTotal == llTotal);
+                    llLast = plDone;
+                    llTotal = plTotal;
+                });
+                bool lbKept = File.Exists(Path.Combine(lsGameFolder, "SAVE3", UWGogInstall.SlotMarkerFile));
+
+                Check.Str("install: a new extraction keeps a save left in the cache folder, and writes the marker again",
+                    (lsAgain == null ? "failed: " + lsError : "extracted") + " " + (lbKept ? "kept" : "lost") + " "
+                    + (File.ReadAllText(lsMarker) == lsMarkerText ? "marker" : "other marker"), "extracted kept marker");
+                Check.Str("install: ... its share reported from nothing to the whole, forward only, the whole above 1 MB",
+                    llFirst + " " + (llLast == llTotal) + " " + lbForward + " " + (llTotal > 1000000L) + " " + (liReports > 10), "0 True True True True");
+
+                // A cache in place reports nothing.
+                int liAgain = 0;
+
+                UWGogInstall.EnsureExtracted(psImage, lsCacheRoot, UWGameProfiles.Uw2, out lsError, (plDone, plTotal) => liAgain++);
+                Check.Int("install: ... and an extraction already in place reports no share", liAgain, 0);
+
+                if (Directory.Exists(Path.Combine(lsGameFolder, "SAVE3")))
+                    Directory.Delete(Path.Combine(lsGameFolder, "SAVE3"), true);
             }
 
             // Where this machine's saves are found (machine-specific, so reported, not pinned).
@@ -160,6 +200,7 @@ namespace UnderworldRevisited.Tools
                 Check.Pass("install: the " + lOGame.Game + " saves for this image", UWGogInstall.GetSavegameFolder(psImage, lOGame) ?? "none");
 
             fCheckSaveFolderRule();
+            fCheckSavesOutOfCache();
             fCheckSteamInstall();
             fCheckGameDocuments();
             fCheckValuableRoll();
@@ -275,6 +316,48 @@ namespace UnderworldRevisited.Tools
 
             Check.Str("uw2 critter: the brain's slots as the record's sequences, and back (spell with a slot, missile without)", lsGot.Trim(),
                 "0:True 1:True 2:True 3:True 6:True 6:True 7:True");
+
+            // player_grabbed's rows (UWTheftRules, phase E2 step E9a): the clearing limit, the contents, the knights.
+            IUWCritterVariant lIFirst = UWGameProfiles.Uw1.Critter;
+
+            Check.Str("uw1/uw2 theft: clearing limit, contents cleared, knights forgive",
+                lIFirst.TheftClearOwnerLimit.ToString("X") + " " + lIFirst.TheftClearsContents + " " + lIFirst.KnightsForgiveTheft + " | "
+                + lICritter.TheftClearOwnerLimit.ToString("X") + " " + lICritter.TheftClearsContents + " " + lICritter.KnightsForgiveTheft,
+                "1B False True | 1D True False");
+
+            // The trap effects' rows (UWTrapEffects, phase E2 step E9b): the arrow's sound, the crystal ball's blind Search, the
+            // spell trap's classes on the player (0..14).
+            IUWTrapVariant lITrapsFirst = UWGameProfiles.Uw1.Traps;
+            IUWTrapVariant lITrapsSecond = UWGameProfiles.Uw2.Traps;
+            System.Text.StringBuilder lOOnPlayer = new System.Text.StringBuilder();
+
+            for (int liClass = 0; liClass < 15; liClass++)
+                lOOnPlayer.Append(lITrapsFirst.SpellTrapCastsOnPlayer(liClass) ? '1' : '.').Append(lITrapsSecond.SpellTrapCastsOnPlayer(liClass) ? '2' : '.');
+
+            Check.Str("uw1/uw2 trap effects: arrow sound, crystal ball's blind Search, spell classes on the player",
+                lITrapsFirst.ArrowSound + " " + lITrapsFirst.CrystalBallBlindSearch + " | " + lITrapsSecond.ArrowSound + " "
+                + lITrapsSecond.CrystalBallBlindSearch + " | " + lOOnPlayer, "-1 -1 | 10 45 | ........1.................12..");
+
+            // The one entry's kinds (D50): the second game's checkTrap modes, the door's modes back to kinds.
+            System.Text.StringBuilder lOModes = new System.Text.StringBuilder();
+
+            foreach (UWTriggerKind leKind in System.Enum.GetValues(typeof(UWTriggerKind)))
+                lOModes.Append(leKind).Append(':').Append(UWTrapVariantUw2.ModeOf(leKind)).Append(' ');
+
+            Check.Str("uw2 trigger kinds: checkTrap's modes, the door's modes back", lOModes.ToString()
+                + UWTrapVariantUw2.KindOfDoorMode(lITrapsSecond.DoorTriggerMode(true)) + " " + UWTrapVariantUw2.KindOfDoorMode(lITrapsSecond.DoorTriggerMode(false)),
+                "Use:4 CarriedUse:4 Look:5 RevealLook:0 PickUp:2 Open:8 Close:9 Unlock:11 Move:0 Open Close");
+
+            // print_path_to(ward, player, creature, 0): the direction only between different squares, the full stop always; mpos
+            // counts a component as none when it is less than half the other, so one square east is north-east (abs(1)/2 = 0).
+            System.Func<int, string> lfLine = piId => "#" + piId + " ";
+
+            Check.Str("trap effects: the ward's line on the same square, four east, four north, one east (mpos: north-east)",
+                UWTrapEffects.WardLine(lfLine, 246, new UWTilePos(10, 10), new UWTilePos(10, 10)) + "|"
+                + UWTrapEffects.WardLine(lfLine, 246, new UWTilePos(10, 10), new UWTilePos(14, 10)) + "|"
+                + UWTrapEffects.WardLine(lfLine, 246, new UWTilePos(10, 10), new UWTilePos(10, 14)) + "|"
+                + UWTrapEffects.WardLine(lfLine, 246, new UWTilePos(10, 10), new UWTilePos(11, 10)),
+                "#246 .|#246 #39 .|#246 #37 .|#246 #38 .");
         }
 
         /// <summary>uw2 print_info and pass_time's step, their strings as our block counts them.</summary>
@@ -660,6 +743,51 @@ namespace UnderworldRevisited.Tools
             File.SetLastWriteTimeUtc(Path.Combine(lsSlot, "PLAYER.DAT"), pdWhen);
         }
 
+        /// <summary>
+        /// THE SAVES OUT OF THE CACHE (2026-12-06): UWSavegameStore.MoveSaveFolders moves only save folders and overwrites
+        /// nothing - a slot already in the target keeps its place, the moved one goes beside it.
+        /// </summary>
+        private static void fCheckSavesOutOfCache()
+        {
+            string lsRoot = Path.Combine(Path.GetTempPath(), "UWCheckCacheSaves_" + System.Guid.NewGuid().ToString("N"));
+            string lsCache = Path.Combine(lsRoot, "GameData", "UW2");
+            string lsOwn = Path.Combine(lsRoot, "UNDEROM2");
+
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(lsCache, "DATA"));
+                fWriteSlot(lsCache, "SAVE1", new System.DateTime(2026, 12, 1));
+                fWriteSlot(lsCache, "SAVE2", new System.DateTime(2026, 12, 2));
+                fWriteSlot(lsOwn, "SAVE2", new System.DateTime(2026, 12, 3));
+                fWriteSlot(lsOwn, "SAVE2-moved", new System.DateTime(2026, 12, 4));
+
+                List<string> lOMoved = UWSavegameStore.MoveSaveFolders(lsCache, lsOwn);
+
+                lOMoved.Sort(System.StringComparer.Ordinal);
+                Check.Str("saves out of the cache: SAVE1 moved, SAVE2 beside the one there, DATA stays; names",
+                    string.Join(", ", lOMoved) + " | " + Directory.Exists(Path.Combine(lsCache, "DATA")) + " "
+                    + Directory.GetDirectories(lsCache).Length + " | "
+                    + File.GetLastWriteTimeUtc(Path.Combine(lsOwn, "SAVE2", "PLAYER.DAT")).Day + " "
+                    + File.GetLastWriteTimeUtc(Path.Combine(lsOwn, "SAVE2-moved2", "PLAYER.DAT")).Day + " | "
+                    + UWSavegameStore.IsSaveFolderName("save4") + " " + UWSavegameStore.IsSaveFolderName("SOUND"),
+                    "SAVE1, SAVE2 -> SAVE2-moved2 | True 1 | 3 2 | True False");
+
+                Check.Str("saves out of the cache: nothing to move from a folder without saves or none at all",
+                    UWSavegameStore.MoveSaveFolders(lsCache, lsOwn).Count + " " + UWSavegameStore.MoveSaveFolders(Path.Combine(lsRoot, "none"), lsOwn).Count,
+                    "0 0");
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(lsRoot, true);
+                }
+                catch (System.Exception)
+                {
+                }
+            }
+        }
+
         private static void fCheckSaveFolderRule()
         {
             string lsRoot = Path.Combine(Path.GetTempPath(), "UWCheckSaves_" + System.Guid.NewGuid().ToString("N"));
@@ -895,6 +1023,14 @@ namespace UnderworldRevisited.Tools
             public IUWObjectVariant Objects => mOUw2.Objects;
 
             public IUWTrapVariant Traps => mOUw2.Traps;
+
+            public IUWTravelVariant Travel => mOUw2.Travel;
+
+            public IUWTerrainVariant Terrain => mOUw2.Terrain;
+
+            public IUWDeathVariant Death => mOUw2.Death;
+
+            public UWEndRows End => mOUw2.End;
 
             public IUWMotionVariant Motion => mOUw2.Motion;
 
@@ -1269,6 +1405,14 @@ namespace UnderworldRevisited.Tools
 
             public IUWTrapVariant Traps { get; } = new SpyTraps();
 
+            public IUWTravelVariant Travel { get; } = new UWTravelVariantUw1();
+
+            public IUWTerrainVariant Terrain { get; } = new UWTerrainVariantUw1();
+
+            public IUWDeathVariant Death { get; } = new UWDeathVariantUw1();
+
+            public UWEndRows End => UWEndRows.Uw1;
+
             public IUWMotionVariant Motion { get; } = new SpyMotion();
 
             public IUWInventoryVariant Inventory { get; } = new UWInventoryVariantUw1();
@@ -1373,6 +1517,12 @@ namespace UnderworldRevisited.Tools
 
             public int HandsFullString => 0;
 
+            public int TooFarToTakeString => 0;
+
+            public int CannotReachToTakeString => 0;
+
+            public int TooHeavyToPickUpString => 0;
+
             public int RollValuableType(int piDungeonLevel)
             {
                 Asked++;
@@ -1410,12 +1560,27 @@ namespace UnderworldRevisited.Tools
             public int ChainTriggerIdMask => 0x1F0;
 
             public bool IsTimerTrigger(int piObjectId) => false;
+
+            public int ArrowSound => -1;
+
+            public int CrystalBallBlindSearch => -1;
+
+            public bool SpellTrapCastsOnPlayer(int piMajorClass) => false;
+
+            public bool SetOff(UWTriggerKind peKind, UWObject pOThing, int piTileX, int piTileY, UWTrapRules.Setter peSetter,
+                int piSearchSkill, IUWTrapHosts pIHosts) => false;
         }
 
         /// <summary>A creature variant whose death cry gives itself away.</summary>
         private sealed class SpyCritter : IUWCritterVariant
         {
             public bool TimePassKeepsTalkerFacing => false;
+
+            public int TheftClearOwnerLimit => 0x1B;
+
+            public bool TheftClearsContents => false;
+
+            public bool KnightsForgiveTheft => true;
 
             public bool TriesDoor(int piAttitude) => true;
 
@@ -1475,6 +1640,26 @@ namespace UnderworldRevisited.Tools
             public bool PassingOutKills => false;
 
             public bool HasGaramonDreams => true;
+
+            public bool SleepWakesFromVoid(UWPlayerFile pOFile, int piDungeonLevel) => false;
+
+            public bool KeepCrashesInSleep(UWPlayerFile pOFile) => false;
+
+            public bool DreamIsVoid(UWPlayerFile pOFile) => false;
+
+            public bool WakingWalkingThemes => false;
+
+            public bool NightSetsDayClock => false;
+
+            public float PassOutBlackSeconds => 0f;
+
+            public int PickDream(UWPlayerFile pOFile, int piComfort, System.Func<int, int> pFRoll) => -1;
+
+            public int DreamCutscene(int piDream) => -1;
+
+            public void DreamShown(UWPlayerFile pOFile, int piDream)
+            {
+            }
 
             public int LongCycleTicks => 24;
 

@@ -30,7 +30,7 @@ namespace UWDataImport.UWData
 	/// the end at frame 3 (OnDeathFinished) with the special death, the remains and the loot - once,
 	/// on the creature's own updates, whether it is near, far or under Freeze Time.
 	/// </summary>
-	public sealed class UWCreatureActor : ICritterHost, IUWAttackDefender
+	public sealed class UWCreatureActor : ICritterHost, IUWAttackDefender, IUWCombatLogged
 	{
 		// ------------------------------------------------- Constants
 
@@ -355,7 +355,7 @@ namespace UWDataImport.UWData
 		/// (UWEquipmentWear).</summary>
 		public bool WearsWeaponOnCriticalFailure => mbHasStats && UWEquipmentWear.WearsWeaponOnCriticalFailure(mOStats);
 
-		/// <summary>The record has left the spot it was set up on - UWWorldSync only relinks it and
+		/// <summary>The record has left the spot it was set up on - the world's capture only relinks it and
 		/// pulls it clear of the walls then, so whoever stood still keeps its place exactly as loaded.
 		/// Any change of tile, eighth or zpos counts, as any of them moved the body by more than the
 		/// one unit the old test asked for (an eighth is 8 units, a zpos step 2).</summary>
@@ -880,7 +880,10 @@ namespace UWDataImport.UWData
 			fTrace("picks door {0}: {1}", piDoorIndex, lbUnlocked ? "unlocked" : "failed");
 		}
 
-		/// <summary>DamageObject type 4 on the door: its UWDamageable takes the bash - the spike of
+		/// <summary>DamageObject type 4 on the door, WITHOUT A SOUND (2026-12-13, per user: in the second game's jail Lord
+		/// British, sent home to the portcullis 40/39, bashed it now and then and the hit sound rang; try_to_open_door's
+		/// damage_item plays nothing in either game, uw1 PATHFIND.C:1248-1261, uw2 :1392-1406, DAMAGE.C damage_item): its
+		/// UWDamageable takes the bash - the spike of
 		/// a spiked door first (UWDoor.TryDamageSpike through UWDamageable.TakesBlowFirst, B4) - and
 		/// UWDoor bursts it open at zero.</summary>
 		void ICritterHost.BashDoor(int piDoorIndex, int piDamage)
@@ -896,7 +899,6 @@ namespace UWDataImport.UWData
 				return;
 
 			fTrace("bashes door {0} for {1}", piDoorIndex, piDamage);
-			mIWorld.ShowDoorBashed(lODoor, piDamage << 2);
 			fDamage(lODoor.Target, UWBlow.CreatureBlow(piDamage, miIndex));
 		}
 
@@ -998,7 +1000,8 @@ namespace UWDataImport.UWData
 		private void fStrikeObject(in UWMeleeContact pOContact, int piAttack, int piCharge, int piFlank)
 		{
 			UWAttackOutcome lOOutcome = UWAttackResolution.Resolve(fGetAttacker(piAttack, piCharge, piFlank),
-				UWAttackResolution.ObjectDefender, UWAttackResolution.NoPart);
+				UWAttackResolution.ObjectDefender, UWAttackResolution.NoPart,
+				pOContact.Target.Object != null ? pOContact.Target.Object.ID : -1);
 
 			fEvent("blow {0}: hits {1} for {2}", piAttack, pOContact.Name ?? "an object", lOOutcome.Rolled);
 
@@ -1052,10 +1055,10 @@ namespace UWDataImport.UWData
 			// at the head far less often than the original does.
 			//
 			// THE CHECK, THE CRITICAL AND THE DICE are UWAttackResolution's since cleanup step 4.9
-			// (2026-10-18), the player's defence and protection of the part UWPlayerCombatant's
+			// (2026-10-18), the player's defence and protection of the part UWPlayerDefender's
 			// (UWCharacter.Combatant): the check value is his row byte 0x12, his protection of the
 			// part comes off the score; a critical doubles the base 1 in 2 and wears the piece of the
-			// part (UWPlayerCombatant.OnCriticalHit) before the dice.
+			// part (UWPlayerDefender.OnCriticalHit) before the dice.
 			//
 			// IN THE ORIGINAL'S ORDER since cleanup step 4.9b (2026-10-18, by the user's decision): the
 			// ninth, the strong creature's bonus, the part, the check (UWAttackResolution.CreatureBlow;
@@ -1198,6 +1201,9 @@ namespace UWDataImport.UWData
 		/// <summary>This creature as the defender of a blow (UWAttackResolution, cleanup step 4.9,
 		/// 2026-10-18): a creature.</summary>
 		UWDefenderKind IUWAttackDefender.DefenderKind => UWDefenderKind.Creature;
+
+		/// <summary>The combat log names the defender by this creature (Todo 11.11).</summary>
+		UWCreatureActor IUWCombatLogged.LoggedActor => this;
 
 		/// <summary>Its row byte 0x12 (frp_check's cr->defence) - the body's Defence without table
 		/// data, as the creature's blow read it (the player's blow read the body's, which the spawner
@@ -1530,8 +1536,10 @@ namespace UWDataImport.UWData
 				? World.Player.Vitals
 				: null;
 
-			if (lOVitals != null)
-				lOVitals.AwardKillExperience(mOStats, mORecord.IsStrong, World.LevelIndex + 1);
+			int liExperience = lOVitals != null ? lOVitals.AwardKillExperience(mOStats, mORecord.IsStrong, World.LevelIndex + 1) : -1;
+
+			// The combat log: the death and the experience into the line of the blow (Todo 11.11).
+			UWCombatLog.Recording?.CreatureDied(this, pbByPlayer, liExperience);
 
 			fCommitDeath(null);
 
@@ -1724,6 +1732,10 @@ namespace UWDataImport.UWData
 
 			fTrace("damaged {0} by {1} (hp {2})", liAmount, piAttacker == PlayerIndex ? "the player" : piAttacker.ToString(),
 				Math.Max(0, mORecord.HitPoints - liAmount));
+
+			// The combat log takes what reaches the hit points (Todo 11.11) before the brain, which may start the death
+			// at once (OnDeathStarted fills it into the same line): the hit points left as the trace above counts them.
+			UWCombatLog.Recording?.CreatureDamaged(this, liAmount, piAttacker, Math.Max(0, mORecord.HitPoints - liAmount));
 			mOBrain.OnDamaged(this, piAttacker, liAmount);
 		}
 
@@ -2028,7 +2040,7 @@ namespace UWDataImport.UWData
 		// ------------------------------------------------- Theft notice (spec 4.5)
 
 		/// <summary>
-		/// Does this creature SEE a theft on that tile? For UWTriggerSystem.AngerRaceAround. The
+		/// Does this creature SEE a theft on that tile? For UWTheftRules (player_grabbed). The
 		/// original checks the distance to the ITEM against its own sight range from the critter
 		/// table - not against the player's stealth - and a clear line between the two with the
 		/// heights of TestBetweenPoints, which a closed door does not block (per user,

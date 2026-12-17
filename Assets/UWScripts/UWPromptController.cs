@@ -151,6 +151,8 @@ public sealed class UWPromptController
         if (!mbChanting)
             return false;
 
+        if (!UWInput.HasKeyboard && !UWVrMode.IsActive)
+            return true;
         if (UWTextEntry.BackspacePressed && msMantra.Length > 0)
         {
             msMantra = msMantra.Substring(0, msMantra.Length - 1);

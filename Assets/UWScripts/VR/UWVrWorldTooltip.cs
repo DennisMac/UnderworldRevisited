@@ -214,22 +214,17 @@ public sealed class UWVrWorldTooltip : MonoBehaviour
         Color lOColFar = new Color(0.88f, 0.72f, 0.44f, 0.92f);
 
         // 1. Check if a carried tool/key/lockpick/pole is waiting for its world target.
-        UWObject lOUsingItem = null;
-
-        if (UWModernBags.Instance != null && UWModernBags.Instance.IsUsing)
-            lOUsingItem = UWModernBags.Instance.UsingItem;
-        else if (UWGameRun.IsSecondGame && UWAttackUw2.Current != null)
-            lOUsingItem = UWAttackUw2.Current.UseOnItem;
+        UWObject lOUsingItem = UWPlayerUseOn.Current.Item;
 
         bool lbUsingPole = lOUsingItem != null && (UWGameRun.IsSecondGame
             ? lOUsingItem.ID == UWToolRulesUw2.Pole
             : lOUsingItem.ID == UWObjectMechanics.PoleObjectId);
 
-        UWReachMeasure.Result leReach = fMeasureReach(pOTarget, lbUsingPole);
+        UWPlayerReach.Result leReach = fMeasureReach(pOTarget, lbUsingPole);
 
         if (lOUsingItem != null)
         {
-            pbInReach = leReach == UWReachMeasure.Result.Reached;
+            pbInReach = leReach == UWPlayerReach.Result.Reached;
             string lsTool = UWText.ObjectName(pOData, lOUsingItem.ID, false, false, null);
 
             if (pbInReach)
@@ -239,7 +234,7 @@ public sealed class UWVrWorldTooltip : MonoBehaviour
             }
             else
             {
-                psAction = leReach == UWReachMeasure.Result.Blocked ? "Blocked  ·  [B] Look" : "Too far  ·  [B] Look";
+                psAction = leReach == UWPlayerReach.Result.Blocked ? "Blocked  ·  [B] Look" : "Too far  ·  [B] Look";
                 pOColor = lOColFar;
             }
 
@@ -262,11 +257,11 @@ public sealed class UWVrWorldTooltip : MonoBehaviour
         }
 
         // 3. Arm's-length reach check for items, doors, switches, and containers.
-        pbInReach = leReach == UWReachMeasure.Result.Reached;
+        pbInReach = leReach == UWPlayerReach.Result.Reached;
 
         if (!pbInReach)
         {
-            psAction = leReach == UWReachMeasure.Result.Blocked ? "Blocked  ·  [B] Look" : "Too far  ·  [B] Look";
+            psAction = leReach == UWPlayerReach.Result.Blocked ? "Blocked  ·  [B] Look" : "Too far  ·  [B] Look";
             pOColor = lOColFar;
             return;
         }
@@ -327,37 +322,15 @@ public sealed class UWVrWorldTooltip : MonoBehaviour
         if (lOInteraction == null || lOInteraction.Inventory == null)
             return false;
 
-        return UWWorldUse.KeyAtHand(pODoor, lOInteraction.Inventory, UWScene.LevelLoader) != null;
+        return UWPlayerUse.KeyAtHand(pODoor, lOInteraction.Inventory.Model, UWScene.LevelLoader) != null;
     }
 
-    private static UWReachMeasure.Result fMeasureReach(UWEntityInfo pOTarget, bool pbUsingPole)
+    private static UWPlayerReach.Result fMeasureReach(UWEntityInfo pOTarget, bool pbUsingPole)
     {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        Camera lOCam = Camera.main;
+        if (pOTarget == null || UWGameSession.Current == null)
+            return UWPlayerReach.Result.Reached;
 
-        if (lOLoader == null || lOCam == null || pOTarget == null)
-            return UWReachMeasure.Result.Reached;
-
-        Vector3 lOFeet = UWPlayerThrow.GetFeet(lOCam.transform);
-        UWReachMeasure.TargetGrid(pOTarget, out int liTargetX, out int liTargetY, out int liTargetZ);
-
-        bool lbTelekinesis = false;
-        int liSwimLowering = 0;
-
-        if (UWGameRun.IsSecondGame)
-        {
-            if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
-                lbTelekinesis = UWVitalsUw2.Current.Vitals.HasTelekinesis;
-
-            liSwimLowering = UWReachMeasure.SwimLoweringUw2();
-        }
-        else if (UWScene.Character != null && UWScene.Character.Vitals != null)
-        {
-            lbTelekinesis = UWScene.Character.Vitals.HasTelekinesis;
-        }
-
-        int liDistSq = UWReachRules.GetDistanceSquared(pbUsingPole, lbTelekinesis);
-        return UWReachMeasure.Measure(lOLoader, lOFeet, liTargetX, liTargetY, liTargetZ, liDistSq, pbUsingPole, liSwimLowering);
+        return UWReachMeasure.ForUse(pOTarget, pbUsingPole);
     }
 
     private void fEnsureGameFont()
