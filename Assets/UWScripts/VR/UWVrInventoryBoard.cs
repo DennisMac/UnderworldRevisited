@@ -113,10 +113,30 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
     private Text mOWeightText;
     private Image mOWeightBarFill;
 
-    // Left Wing: Gear & Stats
+    // Left Wing: Gear (authentic original paperdoll) & Stats
     private GameObject mOGearRoot;
     private GameObject mOStatsRoot;
     private readonly List<SlotUi> mOEquipSlots = new List<SlotUi>(11);
+    private Image mOPaperdollBorder;
+    private RawImage mOPaperdollPage;
+    private RawImage mOPaperdollFigure;
+    private Rect mOPageRect;
+    private float mfPageScale = 1f;
+    private readonly UWVersionedTexture mOPageArt = new UWVersionedTexture();
+    private readonly UWVersionedTexture mOFreeBody = new UWVersionedTexture();
+    private Vector2Int mOFreeBodyAt;
+    private readonly SlotUi[] mOPaperdollIconSlots = new SlotUi[6];
+    private readonly Image[,] mOPaperdollOutlines = new Image[6, 4];
+    private Image mOBodyHoverFill;
+    private readonly Image[] mOBodyHoverEdges = new Image[4];
+    private readonly Rect[] mOFootRects = new Rect[2];
+    private readonly Image[] mOFootTints = new Image[2];
+    private readonly Image[,] mOFootOutlines = new Image[2, 4];
+    private readonly RawImage[] mOFootIcons = new RawImage[2];
+    private static readonly int[] msFootObjectIds = { 289, 41 };
+    private const int FootButtonInset = 3;
+    private const int SleepExtraInset = 2;
+    private Text mOSlotHintText;
     private Rect mOEatBtnRect;
     private Image mOEatBtnImg;
     private Text mOEatBtnText;
@@ -214,6 +234,8 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
             UWVrMode.InventoryBoard = null;
 
         mOItemTexCache.ReleaseAll();
+        mOPageArt.Release();
+        mOFreeBody.Release();
 
         if (mOCanvasGo != null)
             Destroy(mOCanvasGo);
@@ -500,7 +522,44 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
                 return true;
             }
         }
-        else if (mOEatBtnRect.Contains(pOCanvasPos) && lOModel != null && lOModel.CursorItem != null && lOInv != null)
+        else if (meLeftTab == LeftTabEnum.Gear && (lOModel == null || lOModel.CursorItem == null)
+            && UWModernUi.Session != null && UWModernUi.Session.World != null)
+        {
+            IUWModernWorld lOWorld = UWModernUi.Session.World;
+
+            if (mOFootRects[0].width > 0f && mOFootRects[0].Contains(pOCanvasPos))
+            {
+                if (lOWorld.CanCamp)
+                {
+                    UWVrMode.SendHaptic(pbHandLeft, 0.18f, 0.04f);
+                    Close();
+                    lOWorld.Camp();
+                }
+                else
+                {
+                    UWVrMode.SendHaptic(pbHandLeft, 0.06f, 0.02f);
+                }
+
+                return true;
+            }
+
+            if (mOFootRects[1].width > 0f && mOFootRects[1].Contains(pOCanvasPos))
+            {
+                if (UWModernUi.Session.Magic != null && UWModernUi.Session.Magic.IsReady)
+                {
+                    UWVrMode.SendHaptic(pbHandLeft, 0.16f, 0.035f);
+                    lOWorld.Track();
+                }
+                else
+                {
+                    UWVrMode.SendHaptic(pbHandLeft, 0.06f, 0.02f);
+                }
+
+                return true;
+            }
+        }
+
+        if (meLeftTab == LeftTabEnum.Gear && mOEatBtnRect.Contains(pOCanvasPos) && lOModel != null && lOModel.CursorItem != null && lOInv != null)
         {
             if (lOInv.TryConsumePointerItem())
                 UWVrMode.SendHaptic(pbHandLeft, 0.22f, 0.05f);
@@ -687,6 +746,13 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         switch (pOSlot.Kind)
         {
             case SlotKindEnum.Equip:
+                // Authentic original rule: dropping/tapping food or drink onto the character's head consumes it.
+                if (pOSlot.EquipSlot == UWArmorItemMap.BodySlot.Helmet && lOInv != null && lOInv.TryConsumePointerItem())
+                {
+                    UWVrMode.SendHaptic(pbHandLeft, 0.22f, 0.05f);
+                    return;
+                }
+
                 lbPlaced = lOModel.DropCursorItemInEquip(pOSlot.EquipSlot, true);
                 break;
             case SlotKindEnum.Backpack:
@@ -913,11 +979,261 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
     private void fUpdateGearWing()
     {
         UWInventoryModel lOModel = fModel();
+        DataImport lOData = UWModernUi.Data;
+        IUWModernArt lOArt = UWModernUi.Session != null ? UWModernUi.Session.Art : null;
 
-        for (int i = 0; i < mOEquipSlots.Count; i++)
-            fRefreshSlotVisual(mOEquipSlots[i], lOModel);
+        if (lOData == null || lOData.Textures == null || lOArt == null)
+            return;
 
+        UWTextures lOTextures = lOData.Textures;
+        UWPaperdollGeometry lOGeometry = UWPaperdollGeometry.Of(lOTextures);
+        UWRectInt lOPage = lOGeometry.Page;
+        int liGameId = UWGameRun.IsSecondGame ? 1 : 0;
+
+        // 1. Original paperdoll page background (UW1 leather / UW2 marble) with its drawn slots.
+        UWArtStamp lOPageStamp = UWVersionedTexture.Colours(liGameId);
+
+        if (!mOPageArt.IsCurrent(lOPageStamp))
+            mOPageArt.Set(lOPageStamp, UWModernHudArt.BuildPaperdollPage(lOTextures, FilterMode.Point));
+
+        const float lfAreaX = 22f;
+        const float lfAreaY = 196f;
+        const float lfAreaW = 294f;
+        const float lfAreaH = 318f;
+
+        mfPageScale = Mathf.Min((lfAreaW - 8f) / Mathf.Max(1, lOGeometry.PageWidth),
+            (lfAreaH - 8f) / Mathf.Max(1, lOPage.Height));
+        float lfDrawW = lOGeometry.PageWidth * mfPageScale;
+        float lfDrawH = lOPage.Height * mfPageScale;
+        float lfPageLeft = lfAreaX + ((lfAreaW - lfDrawW) * 0.5f);
+        float lfPageBottom = lfAreaY + ((lfAreaH - lfDrawH) * 0.5f);
+        mOPageRect = new Rect(lfPageLeft, lfPageBottom, lfDrawW, lfDrawH);
+
+        fSetRect(mOPaperdollBorder.rectTransform, new Rect(mOPageRect.x - 2f, mOPageRect.y - 2f, mOPageRect.width + 4f, mOPageRect.height + 4f));
+        mOPaperdollPage.texture = mOPageArt.Texture;
+        mOPaperdollPage.enabled = mOPageArt.Texture != null;
+        fSetRect(mOPaperdollPage.rectTransform, mOPageRect);
+
+        // 2. Original character body + all 5 worn armor sprites composited & cut free at authentic 4:3 proportions.
+        UWArtStamp lOFigureStamp = UWVersionedTexture.Colours(liGameId, lOArt.FigureBody, lOArt.FigureVersion);
+
+        if (!mOFreeBody.IsCurrent(lOFigureStamp))
+        {
+            UWTexture[] lOPieces =
+            {
+                lOArt.FigureSource(UWModernFigurePiece.Helmet),
+                lOArt.FigureSource(UWModernFigurePiece.Gloves),
+                lOArt.FigureSource(UWModernFigurePiece.Legs),
+                lOArt.FigureSource(UWModernFigurePiece.Chest),
+                lOArt.FigureSource(UWModernFigurePiece.Boots)
+            };
+
+            Vector2Int[] lOAt =
+            {
+                new Vector2Int(lOGeometry.ArmourX[UWPaperdollGeometry.Helmet], lOGeometry.ArmourY[UWPaperdollGeometry.Helmet]),
+                new Vector2Int(lOGeometry.ArmourX[UWPaperdollGeometry.Gloves], lOGeometry.ArmourY[UWPaperdollGeometry.Gloves]),
+                new Vector2Int(lOGeometry.ArmourX[UWPaperdollGeometry.Legs], lOGeometry.ArmourY[UWPaperdollGeometry.Legs] + lOArt.FigureLegsDrop),
+                new Vector2Int(lOGeometry.ArmourX[UWPaperdollGeometry.Chest], lOGeometry.ArmourY[UWPaperdollGeometry.Chest]),
+                new Vector2Int(lOGeometry.ArmourX[UWPaperdollGeometry.Boots], lOGeometry.ArmourY[UWPaperdollGeometry.Boots])
+            };
+
+            mOFreeBody.Set(lOFigureStamp, UWModernHudArt.BuildFreeFigure(lOTextures, lOArt.FigureBody, lOPieces, lOAt, FilterMode.Point, out mOFreeBodyAt));
+        }
+
+        Texture2D lOFigTex = mOFreeBody.Texture;
+
+        if (lOFigTex != null && lOFigTex.width > 1)
+        {
+            float lfFigLeft = lOGeometry.FigureAxisX + ((mOFreeBodyAt.x - lOGeometry.FigureAxisX) * UWModernHudArt.PixelAspectX);
+            float lfFigX = mOPageRect.xMin + ((lfFigLeft - lOPage.X + lOGeometry.Shift) * mfPageScale);
+            float lfFigY = mOPageRect.yMax - ((mOFreeBodyAt.y - lOPage.Y + lOFigTex.height) * mfPageScale);
+            float lfFigW = lOFigTex.width * mfPageScale * UWModernHudArt.PixelAspectX;
+            float lfFigH = lOFigTex.height * mfPageScale;
+
+            mOPaperdollFigure.texture = lOFigTex;
+            mOPaperdollFigure.enabled = true;
+            fSetRect(mOPaperdollFigure.rectTransform, new Rect(lfFigX, lfFigY, lfFigW, lfFigH));
+        }
+        else
+        {
+            mOPaperdollFigure.enabled = false;
+        }
+
+        // Determine currently hovered paperdoll slot (if any).
+        UWArmorItemMap.BodySlot? leHoveredEquip = null;
+
+        if (mbHasHover && fTryGetPaperdollSlotAt(mOHoverLocalPos, out UWArmorItemMap.BodySlot leHit))
+            leHoveredEquip = leHit;
+
+        // 3. Position & refresh the 6 carried/worn icon slots in authentic character-facing-out positions:
+        //    Viewer's LEFT  = Character's Right Shoulder, Right Hand, Right Ring
+        //    Viewer's RIGHT = Character's Left Shoulder,  Left Hand,  Left Ring
+        int liIconCount = Mathf.Min(lOGeometry.IconSlots.Length, mOPaperdollIconSlots.Length);
+
+        for (int i = 0; i < liIconCount; i++)
+        {
+            (UWArmorItemMap.BodySlot leSlot, float lfSlotX, float lfSlotY, float lfSize) = lOGeometry.IconSlots[i];
+            SlotUi lOSlot = mOPaperdollIconSlots[i];
+            lOSlot.EquipSlot = leSlot;
+
+            bool lbRing = lfSize < 16f;
+            float lfCentreX = lfSlotX + (lfSize * 0.5f) - lOPage.X + lOGeometry.Shift;
+            float lfCentreRow = lfSlotY + (lfSize * 0.5f) - lOPage.Y - (lbRing ? lOGeometry.RingIconYOffset : 0f);
+            float lfBoxPx = (lbRing ? 12f : Mathf.Max(16f, lfSize)) * mfPageScale;
+            float lfCx = mOPageRect.xMin + (lfCentreX * mfPageScale);
+            float lfCy = mOPageRect.yMax - (lfCentreRow * mfPageScale);
+            Rect lOBox = new Rect(lfCx - (lfBoxPx * 0.5f), lfCy - (lfBoxPx * 0.5f), lfBoxPx, lfBoxPx);
+
+            lOSlot.Bounds = lOBox;
+            fSetRect((RectTransform)lOSlot.Background.transform.parent, lOBox);
+            fSetRect(lOSlot.Background.rectTransform, new Rect(0f, 0f, lOBox.width, lOBox.height));
+            fLayoutOutline(mOPaperdollOutlines, i, lOBox.width, lOBox.height, 2f);
+
+            UWObject lOItem = lOModel != null ? lOModel.GetEquipped(leSlot) : null;
+            bool lbHover = leHoveredEquip.HasValue && leHoveredEquip.Value == leSlot;
+            bool lbIsOpenBag = lOItem != null && lOModel != null && lOModel.IsContainerOpen(lOItem);
+            bool lbIsMainHand = lOModel != null && leSlot == lOModel.MainHandSlot;
+
+            // Keep idle slots transparent so the original leather/marble artwork shows through cleanly.
+            if (lbHover)
+                lOSlot.Background.color = new Color(0.98f, 0.84f, 0.44f, 0.24f);
+            else if (lbIsOpenBag)
+                lOSlot.Background.color = new Color(0.24f, 0.44f, 0.72f, 0.30f);
+            else
+                lOSlot.Background.color = Color.clear;
+
+            Color lOEdgeCol = lbHover
+                ? ColTextGold
+                : (lbIsOpenBag
+                    ? new Color(0.45f, 0.76f, 1f, 0.92f)
+                    : (lbIsMainHand ? new Color(0.92f, 0.74f, 0.34f, 0.78f) : Color.clear));
+            fColorOutline(mOPaperdollOutlines, i, lOEdgeCol);
+
+            if (lOItem == null)
+            {
+                lOSlot.Icon.enabled = false;
+                lOSlot.CountText.text = string.Empty;
+                lOSlot.BagBadge.text = string.Empty;
+            }
+            else
+            {
+                Texture2D lOTex = fGetItemTexture(lOItem.ID);
+                lOSlot.Icon.enabled = lOTex != null;
+
+                if (lOTex != null)
+                {
+                    lOSlot.Icon.texture = lOTex;
+                    float lfIconW = lOTex.width * UWModernHudArt.PixelAspectX * mfPageScale;
+                    float lfIconH = lOTex.height * mfPageScale;
+                    fSetRect(lOSlot.Icon.rectTransform, new Rect((lOBox.width - lfIconW) * 0.5f, (lOBox.height - lfIconH) * 0.5f, lfIconW, lfIconH));
+                }
+
+                int liCount = UWStackRules.CountAtLeastOne(lOItem);
+                lOSlot.CountText.text = liCount > 1 ? ("x" + liCount) : string.Empty;
+                fSetRect(lOSlot.CountText.rectTransform, new Rect(0f, 0f, lOBox.width - 2f, 18f));
+                lOSlot.BagBadge.text = lOItem.ID == UWObjectMechanics.RuneBagId
+                    ? "RUNE"
+                    : (fIsContainer(lOItem) ? "BAG" : string.Empty);
+                fSetRect(lOSlot.BagBadge.rectTransform, new Rect(2f, lOBox.height - 16f, lOBox.width - 4f, 16f));
+            }
+        }
+
+        // 4. Lower-corner Sleep (Bedroll) and Track (Boots) action buttons, matching UWModernPanel 1:1.
+        IUWModernWorld lOWorld = UWModernUi.Session != null ? UWModernUi.Session.World : null;
+        int liHoveredFoot = -1;
+        float lfFootSize = UWModernHudArt.SlotSize * mfPageScale;
+        float lfFootY = mOPageRect.yMax - ((lOGeometry.FootButtonTop + UWModernHudArt.SlotSize) * mfPageScale);
+
+        for (int liFoot = 0; liFoot < 2; liFoot++)
+        {
+            bool lbOffered = lOWorld != null && (liFoot == 0 ? lOWorld.OffersCamp : lOWorld.OffersTrack);
+
+            if (!lbOffered)
+            {
+                mOFootRects[liFoot] = Rect.zero;
+                mOFootIcons[liFoot].enabled = false;
+                mOFootTints[liFoot].color = Color.clear;
+                fColorOutline(mOFootOutlines, liFoot, Color.clear);
+                continue;
+            }
+
+            float lfFootX = liFoot == 0
+                ? mOPageRect.xMin + ((FootButtonInset + SleepExtraInset) * mfPageScale)
+                : mOPageRect.xMax - ((FootButtonInset + UWModernHudArt.SlotSize) * mfPageScale);
+            Rect lOFootRect = new Rect(lfFootX, lfFootY, lfFootSize, lfFootSize);
+            mOFootRects[liFoot] = lOFootRect;
+
+            fSetRect((RectTransform)mOFootTints[liFoot].transform.parent, lOFootRect);
+            fSetRect(mOFootTints[liFoot].rectTransform, new Rect(0f, 0f, lOFootRect.width, lOFootRect.height));
+            fLayoutOutline(mOFootOutlines, liFoot, lOFootRect.width, lOFootRect.height, 2f);
+
+            bool lbFootHover = mbHasHover && lOFootRect.Contains(mOHoverLocalPos) && (lOModel == null || lOModel.CursorItem == null);
+
+            if (lbFootHover)
+                liHoveredFoot = liFoot;
+
+            mOFootTints[liFoot].color = lbFootHover ? new Color(0.98f, 0.84f, 0.44f, 0.24f) : Color.clear;
+            fColorOutline(mOFootOutlines, liFoot, lbFootHover ? ColTextGold : Color.clear);
+
+            Texture2D lOFootTex = fGetItemTexture(msFootObjectIds[liFoot]);
+            mOFootIcons[liFoot].enabled = lOFootTex != null;
+
+            if (lOFootTex != null)
+            {
+                mOFootIcons[liFoot].texture = lOFootTex;
+                float lfIconW = lOFootTex.width * UWModernHudArt.PixelAspectX * mfPageScale;
+                float lfIconH = lOFootTex.height * mfPageScale;
+                fSetRect(mOFootIcons[liFoot].rectTransform, new Rect((lOFootRect.width - lfIconW) * 0.5f, (lOFootRect.height - lfIconH) * 0.5f, lfIconW, lfIconH));
+            }
+        }
+
+        // 5. Subtle highlight box when hovering any of the 5 worn armor zones directly on the character figure.
+        if (liHoveredFoot < 0 && leHoveredEquip.HasValue && fTryGetBodyZoneRect(leHoveredEquip.Value, lOGeometry, out Rect lOZoneRect))
+        {
+            fSetRect(mOBodyHoverFill.rectTransform, lOZoneRect);
+            mOBodyHoverFill.enabled = true;
+            fLayoutStandaloneOutline(mOBodyHoverEdges, lOZoneRect, 2f, ColTextGold);
+        }
+        else
+        {
+            mOBodyHoverFill.enabled = false;
+            fHideStandaloneOutline(mOBodyHoverEdges);
+        }
+
+        // 6. Slot readout bar & Eat/Drink button beneath the paperdoll.
         bool lbHolding = lOModel != null && lOModel.CursorItem != null;
+
+        if (liHoveredFoot == 0)
+        {
+            bool lbHasBedroll = lOModel != null && lOModel.FindCarried(pOItem => pOItem.ID == UWSleepRules.BedrollObjectId) != null;
+            mOSlotHintText.text = lbHasBedroll ? "Sleep / Camp  (In Bedroll)" : "Sleep / Camp  (On Ground)";
+            mOSlotHintText.color = ColTextGold;
+        }
+        else if (liHoveredFoot == 1)
+        {
+            mOSlotHintText.text = "Track Nearby Creatures";
+            mOSlotHintText.color = ColTextGold;
+        }
+        else if (leHoveredEquip.HasValue)
+        {
+            string lsSlotName = fEquipSlotDisplayName(leHoveredEquip.Value, lOModel);
+            UWObject lOWorn = lOModel != null ? lOModel.GetEquipped(leHoveredEquip.Value) : null;
+
+            if (leHoveredEquip.Value == UWArmorItemMap.BodySlot.Helmet && lbHolding)
+                mOSlotHintText.text = lsSlotName + "  (Drop food here to eat)";
+            else if (lOWorn != null)
+                mOSlotHintText.text = lsSlotName;
+            else
+                mOSlotHintText.text = lsSlotName + "  (Empty)";
+
+            mOSlotHintText.color = ColTextGold;
+        }
+        else
+        {
+            mOSlotHintText.text = "Left/Right from character's view";
+            mOSlotHintText.color = ColTextDim;
+        }
+
         bool lbEatHover = mbHasHover && mOEatBtnRect.Contains(mOHoverLocalPos);
         mOEatBtnImg.color = lbHolding ? (lbEatHover ? ColBtnActionHover : ColBtnAction) : ColBtnDisabled;
         mOEatBtnText.color = lbHolding ? Color.white : ColTextDim;
@@ -1203,11 +1519,11 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
 
     private SlotUi fFindSlotAt(Vector2 pOCanvasPos)
     {
-        if (meLeftTab == LeftTabEnum.Gear)
+        if (meLeftTab == LeftTabEnum.Gear && fTryGetPaperdollSlotAt(pOCanvasPos, out UWArmorItemMap.BodySlot leEquip))
         {
             for (int i = 0; i < mOEquipSlots.Count; i++)
             {
-                if (mOEquipSlots[i].Bounds.Contains(pOCanvasPos))
+                if (mOEquipSlots[i].EquipSlot == leEquip)
                     return mOEquipSlots[i];
             }
         }
@@ -1228,6 +1544,129 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Resolves a canvas point over the authentic paperdoll page to one of the 11 Underworld BodySlots.
+    /// Checks the 6 VR-sized carried/ring boxes first (giving rings a comfortable laser target), then falls
+    /// back to the game's original paperdoll click map (UWPaperdollGeometry.SlotAt) for body armor zones.
+    /// </summary>
+    private bool fTryGetPaperdollSlotAt(Vector2 pOCanvasPos, out UWArmorItemMap.BodySlot peSlot)
+    {
+        peSlot = UWArmorItemMap.BodySlot.Helmet;
+
+        if (mOPageRect.width <= 1f || mfPageScale <= 0.01f || UWModernUi.Data == null || UWModernUi.Data.Textures == null)
+            return false;
+
+        // 0. Ignore active lower-corner Sleep / Track buttons when cursor is empty.
+        UWInventoryModel lOModelCheck = fModel();
+
+        if (lOModelCheck == null || lOModelCheck.CursorItem == null)
+        {
+            for (int liFoot = 0; liFoot < mOFootRects.Length; liFoot++)
+            {
+                if (mOFootRects[liFoot].width > 0f && mOFootRects[liFoot].Contains(pOCanvasPos))
+                    return false;
+            }
+        }
+
+        // 1. Check the 6 carried/ring icon boxes (handles small UW1 4x4 ring circles generously in VR).
+        for (int i = 0; i < mOPaperdollIconSlots.Length; i++)
+        {
+            SlotUi lOSlot = mOPaperdollIconSlots[i];
+
+            if (lOSlot != null && lOSlot.Bounds.Contains(pOCanvasPos))
+            {
+                peSlot = lOSlot.EquipSlot;
+                return true;
+            }
+        }
+
+        if (!mOPageRect.Contains(pOCanvasPos))
+            return false;
+
+        // 2. Original paperdoll click table for Head, Chest, Gloves, Legs, Boots (and any remaining edge of hands).
+        UWPaperdollGeometry lOGeometry = UWPaperdollGeometry.Of(UWModernUi.Data.Textures);
+        UWRectInt lOPage = lOGeometry.Page;
+        int liX = lOGeometry.ColumnToScreen(Mathf.FloorToInt((pOCanvasPos.x - mOPageRect.xMin) / mfPageScale));
+        int liRow = lOPage.Y + Mathf.FloorToInt((mOPageRect.yMax - pOCanvasPos.y) / mfPageScale);
+
+        UWArmorItemMap.BodySlot? leFound = lOGeometry.SlotAt(liX, liRow);
+
+        if (!leFound.HasValue)
+            return false;
+
+        peSlot = leFound.Value;
+        return true;
+    }
+
+    private bool fTryGetBodyZoneRect(UWArmorItemMap.BodySlot peSlot, UWPaperdollGeometry pOGeometry, out Rect pORect)
+    {
+        pORect = Rect.zero;
+        int liPiece;
+        float lfW;
+        float lfH;
+
+        switch (peSlot)
+        {
+            case UWArmorItemMap.BodySlot.Helmet:
+                liPiece = UWPaperdollGeometry.Helmet;
+                lfW = 20f;
+                lfH = 16f;
+                break;
+            case UWArmorItemMap.BodySlot.Chest:
+                liPiece = UWPaperdollGeometry.Chest;
+                lfW = 28f;
+                lfH = 22f;
+                break;
+            case UWArmorItemMap.BodySlot.Gloves:
+                liPiece = UWPaperdollGeometry.Gloves;
+                lfW = 34f;
+                lfH = 14f;
+                break;
+            case UWArmorItemMap.BodySlot.Legs:
+                liPiece = UWPaperdollGeometry.Legs;
+                lfW = 22f;
+                lfH = 24f;
+                break;
+            case UWArmorItemMap.BodySlot.Boots:
+                liPiece = UWPaperdollGeometry.Boots;
+                lfW = 22f;
+                lfH = 14f;
+                break;
+            default:
+                return false;
+        }
+
+        UWRectInt lOPage = pOGeometry.Page;
+        float lfSrcX = pOGeometry.ArmourX[liPiece];
+        float lfSrcY = pOGeometry.ArmourY[liPiece];
+        float lfLeft = pOGeometry.FigureAxisX + ((lfSrcX - pOGeometry.FigureAxisX) * UWModernHudArt.PixelAspectX);
+        float lfX = mOPageRect.xMin + ((lfLeft - lOPage.X + pOGeometry.Shift) * mfPageScale);
+        float lfY = mOPageRect.yMax - ((lfSrcY - lOPage.Y + lfH) * mfPageScale);
+        pORect = new Rect(lfX, lfY, lfW * UWModernHudArt.PixelAspectX * mfPageScale, lfH * mfPageScale);
+        return true;
+    }
+
+    private static string fEquipSlotDisplayName(UWArmorItemMap.BodySlot peSlot, UWInventoryModel pOModel)
+    {
+        bool lbMain = pOModel != null && peSlot == pOModel.MainHandSlot;
+
+        switch (peSlot)
+        {
+            case UWArmorItemMap.BodySlot.Helmet: return "Head";
+            case UWArmorItemMap.BodySlot.Chest: return "Chest";
+            case UWArmorItemMap.BodySlot.Legs: return "Legs";
+            case UWArmorItemMap.BodySlot.Gloves: return "Gloves";
+            case UWArmorItemMap.BodySlot.Boots: return "Boots";
+            case UWArmorItemMap.BodySlot.RightHandSlot: return lbMain ? "Right Hand (Main)" : "Right Hand";
+            case UWArmorItemMap.BodySlot.LeftHandSlot: return lbMain ? "Left Hand (Main)" : "Left Hand";
+            case UWArmorItemMap.BodySlot.RightOffHandSlot: return "Right Shoulder";
+            case UWArmorItemMap.BodySlot.LeftOffHandSlot: return "Left Shoulder";
+            case UWArmorItemMap.BodySlot.RightRing: return "Right Ring";
+            case UWArmorItemMap.BodySlot.LeftRing: return "Left Ring";
+            default: return peSlot.ToString();
+        }
     }
 
     private void fFormatItemInfo(UWObject pOItem, out string psName, out string psDetail)
@@ -1410,34 +1849,80 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         fCreateText(mOGearRoot.transform, "GearTitle", new Rect(22f, 520f, 294f, 26f),
             17, TextAnchor.MiddleCenter, ColTextGold, FontStyle.Bold).text = "WORN & CARRIED";
 
-        // 11 Equipment slots arranged like an adventurer paperdoll silhouette:
-        // Row 1 (top):    L-SHLDR    HEAD     R-SHLDR
-        // Row 2 (mid):    L-HAND     CHEST    R-HAND
-        // Row 3 (lower):  L-RING     LEGS     R-RING
-        // Row 4 (bottom): GLOVES     BOOTS    [EAT/DRINK]
-        const float lfCol0 = 26f;
-        const float lfCol1 = 126f;
-        const float lfCol2 = 226f;
-        const float lfSlotW = 86f;
-        const float lfSlotH = 84f;
+        // Authentic Underworld paperdoll page (UW1 leather / UW2 marble) + character figure + 6 carried/ring slots.
+        // Character faces outward: viewer's left = character's RIGHT side; viewer's right = character's LEFT side.
+        mOPaperdollBorder = fCreateImage(mOGearRoot.transform, "PaperdollBorder", new Rect(26f, 200f, 286f, 310f), ColBorder);
+        mOPaperdollPage = fCreateRawImage(mOGearRoot.transform, "PaperdollPage", new Rect(28f, 202f, 282f, 306f));
+        mOPaperdollPage.enabled = false;
 
-        fAddEquipSlot(UWArmorItemMap.BodySlot.LeftOffHandSlot,  "L-SHLDR", new Rect(lfCol0, 428f, lfSlotW, lfSlotH));
-        fAddEquipSlot(UWArmorItemMap.BodySlot.Helmet,           "HEAD",    new Rect(lfCol1, 428f, lfSlotW, lfSlotH));
-        fAddEquipSlot(UWArmorItemMap.BodySlot.RightOffHandSlot, "R-SHLDR", new Rect(lfCol2, 428f, lfSlotW, lfSlotH));
+        mOPaperdollFigure = fCreateRawImage(mOGearRoot.transform, "PaperdollFigure", new Rect(100f, 220f, 120f, 240f));
+        mOPaperdollFigure.enabled = false;
 
-        fAddEquipSlot(UWArmorItemMap.BodySlot.LeftHandSlot,     "L-HAND",  new Rect(lfCol0, 334f, lfSlotW, lfSlotH));
-        fAddEquipSlot(UWArmorItemMap.BodySlot.Chest,            "CHEST",   new Rect(lfCol1, 334f, lfSlotW, lfSlotH));
-        fAddEquipSlot(UWArmorItemMap.BodySlot.RightHandSlot,    "R-HAND",  new Rect(lfCol2, 334f, lfSlotW, lfSlotH));
+        // Subtle anatomical R / L markers matching the character's outward-facing perspective.
+        fCreateText(mOGearRoot.transform, "SideRightLabel", new Rect(26f, 492f, 36f, 20f),
+            13, TextAnchor.MiddleLeft, ColTextDim, FontStyle.Bold).text = "R";
+        fCreateText(mOGearRoot.transform, "SideLeftLabel", new Rect(276f, 492f, 36f, 20f),
+            13, TextAnchor.MiddleRight, ColTextDim, FontStyle.Bold).text = "L";
 
-        fAddEquipSlot(UWArmorItemMap.BodySlot.LeftRing,         "L-RING",  new Rect(lfCol0, 240f, lfSlotW, lfSlotH));
-        fAddEquipSlot(UWArmorItemMap.BodySlot.Legs,             "LEGS",    new Rect(lfCol1, 240f, lfSlotW, lfSlotH));
-        fAddEquipSlot(UWArmorItemMap.BodySlot.RightRing,        "R-RING",  new Rect(lfCol2, 240f, lfSlotW, lfSlotH));
+        // Body armor hover highlight (for Head, Chest, Gloves, Legs, Boots).
+        mOBodyHoverFill = fCreateImage(mOGearRoot.transform, "BodyHoverFill", Rect.zero, new Color(0.98f, 0.84f, 0.44f, 0.18f));
+        mOBodyHoverFill.enabled = false;
+        fBuildStandaloneOutline(mOGearRoot.transform, "BodyHoverEdge", mOBodyHoverEdges);
 
-        fAddEquipSlot(UWArmorItemMap.BodySlot.Gloves,           "GLOVES",  new Rect(lfCol0, 146f, lfSlotW, lfSlotH));
-        fAddEquipSlot(UWArmorItemMap.BodySlot.Boots,            "BOOTS",   new Rect(lfCol1, 146f, lfSlotW, lfSlotH));
+        // 6 icon slots overlaid on the authentic paperdoll's shoulder, hand, and ring places.
+        UWArmorItemMap.BodySlot[] leDefaultIconSlots =
+        {
+            UWArmorItemMap.BodySlot.LeftRing,
+            UWArmorItemMap.BodySlot.RightRing,
+            UWArmorItemMap.BodySlot.RightHandSlot,
+            UWArmorItemMap.BodySlot.LeftHandSlot,
+            UWArmorItemMap.BodySlot.LeftOffHandSlot,
+            UWArmorItemMap.BodySlot.RightOffHandSlot
+        };
 
-        mOEatBtnRect = new Rect(lfCol2, 146f, lfSlotW, lfSlotH);
-        mOEatBtnImg = fCreateButton(mOGearRoot.transform, "EatBtn", mOEatBtnRect, ColBtnDisabled, "EAT /\nDRINK", 16, ColTextDim);
+        for (int i = 0; i < mOPaperdollIconSlots.Length; i++)
+        {
+            SlotUi lOSlot = fCreatePaperdollIconSlot(mOGearRoot.transform, "PaperdollSlot_" + i, leDefaultIconSlots[i], i);
+            mOPaperdollIconSlots[i] = lOSlot;
+            mOEquipSlots.Add(lOSlot);
+        }
+
+        // Logical SlotUi entries for the 5 body armor zones (visuals are composited directly onto mOPaperdollFigure).
+        UWArmorItemMap.BodySlot[] leArmourSlots =
+        {
+            UWArmorItemMap.BodySlot.Helmet,
+            UWArmorItemMap.BodySlot.Chest,
+            UWArmorItemMap.BodySlot.Legs,
+            UWArmorItemMap.BodySlot.Gloves,
+            UWArmorItemMap.BodySlot.Boots
+        };
+
+        for (int i = 0; i < leArmourSlots.Length; i++)
+            mOEquipSlots.Add(new SlotUi { Kind = SlotKindEnum.Equip, EquipSlot = leArmourSlots[i] });
+
+        // Lower-corner Sleep (Bedroll) and Track (Boots) buttons matching the flat-screen modern character panel.
+        for (int liFoot = 0; liFoot < 2; liFoot++)
+        {
+            GameObject lOFootGo = new GameObject(liFoot == 0 ? "FootSleepBtn" : "FootTrackBtn");
+            lOFootGo.layer = 0;
+            lOFootGo.transform.SetParent(mOGearRoot.transform, false);
+            fSetRect(lOFootGo.AddComponent<RectTransform>(), Rect.zero);
+
+            mOFootTints[liFoot] = fCreateImage(lOFootGo.transform, "Tint", Rect.zero, Color.clear);
+
+            for (int liEdge = 0; liEdge < 4; liEdge++)
+                mOFootOutlines[liFoot, liEdge] = fCreateImage(lOFootGo.transform, "Edge_" + liEdge, Rect.zero, Color.clear);
+
+            mOFootIcons[liFoot] = fCreateRawImage(lOFootGo.transform, "Icon", Rect.zero);
+            mOFootIcons[liFoot].enabled = false;
+        }
+
+        mOSlotHintText = fCreateText(mOGearRoot.transform, "PaperdollSlotHint", new Rect(22f, 166f, 294f, 24f),
+            15, TextAnchor.MiddleCenter, ColTextDim, FontStyle.Bold);
+        mOSlotHintText.text = "Left/Right from character's view";
+
+        mOEatBtnRect = new Rect(24f, 122f, 290f, 40f);
+        mOEatBtnImg = fCreateButton(mOGearRoot.transform, "EatBtn", mOEatBtnRect, ColBtnDisabled, "EAT / DRINK HELD ITEM", 16, ColTextDim);
         mOEatBtnText = mOEatBtnImg.GetComponentInChildren<Text>();
 
         // --- STATS SUB-ROOT ---
@@ -1574,10 +2059,85 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         mOReturnBtnImg = fCreateButton(mOCanvasGo.transform, "ReturnBtn", mOReturnBtnRect, ColBtnDisabled, "BACK", 15, ColTextBright);
     }
 
-    private void fAddEquipSlot(UWArmorItemMap.BodySlot peSlot, string psLabel, Rect pOBounds)
+    private SlotUi fCreatePaperdollIconSlot(Transform pOParent, string psName, UWArmorItemMap.BodySlot peSlot, int piSlotIdx)
     {
-        SlotUi lOSlot = fCreateSlot(mOGearRoot.transform, "Equip_" + peSlot, SlotKindEnum.Equip, peSlot, 0, psLabel, pOBounds);
-        mOEquipSlots.Add(lOSlot);
+        GameObject lORootGo = new GameObject(psName);
+        lORootGo.layer = 0;
+        lORootGo.transform.SetParent(pOParent, false);
+        fSetRect(lORootGo.AddComponent<RectTransform>(), Rect.zero);
+
+        Image lOBg = fCreateImage(lORootGo.transform, "Tint", Rect.zero, Color.clear);
+
+        for (int liEdge = 0; liEdge < 4; liEdge++)
+            mOPaperdollOutlines[piSlotIdx, liEdge] = fCreateImage(lORootGo.transform, "Edge_" + liEdge, Rect.zero, Color.clear);
+
+        RawImage lOIcon = fCreateRawImage(lORootGo.transform, "Icon", Rect.zero);
+        lOIcon.enabled = false;
+
+        Text lOCount = fCreateText(lORootGo.transform, "Count", Rect.zero, 15, TextAnchor.LowerRight, ColTextGold, FontStyle.Bold);
+        Text lOBagBadge = fCreateText(lORootGo.transform, "BagBadge", Rect.zero, 11, TextAnchor.UpperLeft, ColTextGreen, FontStyle.Bold);
+
+        return new SlotUi
+        {
+            Kind = SlotKindEnum.Equip,
+            EquipSlot = peSlot,
+            Index = piSlotIdx,
+            Bounds = Rect.zero,
+            Background = lOBg,
+            Icon = lOIcon,
+            CountText = lOCount,
+            BagBadge = lOBagBadge
+        };
+    }
+
+    private void fBuildStandaloneOutline(Transform pOParent, string psPrefix, Image[] pOEdges)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            pOEdges[i] = fCreateImage(pOParent, psPrefix + "_" + i, Rect.zero, Color.clear);
+            pOEdges[i].enabled = false;
+        }
+    }
+
+    private static void fLayoutOutline(Image[,] pOOutlines, int piIdx, float pfW, float pfH, float pfThick)
+    {
+        fSetRect(pOOutlines[piIdx, 0].rectTransform, new Rect(0f, pfH - pfThick, pfW, pfThick));
+        fSetRect(pOOutlines[piIdx, 1].rectTransform, new Rect(0f, 0f, pfW, pfThick));
+        fSetRect(pOOutlines[piIdx, 2].rectTransform, new Rect(0f, 0f, pfThick, pfH));
+        fSetRect(pOOutlines[piIdx, 3].rectTransform, new Rect(pfW - pfThick, 0f, pfThick, pfH));
+    }
+
+    private static void fColorOutline(Image[,] pOOutlines, int piIdx, Color pOColor)
+    {
+        bool lbShow = pOColor.a > 0.001f;
+
+        for (int i = 0; i < 4; i++)
+        {
+            pOOutlines[piIdx, i].enabled = lbShow;
+
+            if (lbShow)
+                pOOutlines[piIdx, i].color = pOColor;
+        }
+    }
+
+    private static void fLayoutStandaloneOutline(Image[] pOEdges, Rect pORect, float pfThick, Color pOColor)
+    {
+        fSetRect(pOEdges[0].rectTransform, new Rect(pORect.x, pORect.yMax - pfThick, pORect.width, pfThick));
+        fSetRect(pOEdges[1].rectTransform, new Rect(pORect.x, pORect.y, pORect.width, pfThick));
+        fSetRect(pOEdges[2].rectTransform, new Rect(pORect.x, pORect.y, pfThick, pORect.height));
+        fSetRect(pOEdges[3].rectTransform, new Rect(pORect.xMax - pfThick, pORect.y, pfThick, pORect.height));
+
+        for (int i = 0; i < 4; i++)
+        {
+            pOEdges[i].color = pOColor;
+            pOEdges[i].enabled = true;
+        }
+    }
+
+    private static void fHideStandaloneOutline(Image[] pOEdges)
+    {
+        for (int i = 0; i < 4; i++)
+            pOEdges[i].enabled = false;
     }
 
     private SlotUi fCreateSlot(
