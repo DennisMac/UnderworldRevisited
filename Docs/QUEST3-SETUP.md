@@ -41,15 +41,15 @@ You do **not** need to copy the entire GOG/Steam installation folder (no DOSBox,
 2. Connect your Quest 3 to your PC via USB and open **SideQuest**, **Meta Quest Developer Hub**, or **ADB**:
    - **UW1 folder:**
      ```
-     Android/data/com.underworldrevisited.vr/files/GameFiles/UW1
+     Android/data/com.DennisMac.UnderworldRevisitedVR/files/GameFiles/UW1
      ```
    - **UW2 folder:**
      ```
-     Android/data/com.underworldrevisited.vr/files/GameFiles/UW2
+     Android/data/com.DennisMac.UnderworldRevisitedVR/files/GameFiles/UW2
      ```
    - Example with ADB:
      ```bash
-     adb push "C:\GOG Games\Ultima Underworld\game.gog" /sdcard/Android/data/com.underworldrevisited.vr/files/GameFiles/UW1/
+     adb push "C:\GOG Games\Ultima Underworld\game.gog" /sdcard/Android/data/com.DennisMac.UnderworldRevisitedVR/files/GameFiles/UW1/
      ```
    *(Note: On newer Quest Horizon OS versions, Windows File Explorer over MTP may restrict writing into `Android/data/`. Use SideQuest, Meta Quest Developer Hub, ADB, or Method 1 over Wi-Fi instead.)*
 3. Put the headset back on, press **`RESCAN FOLDERS`**, and then **`LAUNCH GAME`**.

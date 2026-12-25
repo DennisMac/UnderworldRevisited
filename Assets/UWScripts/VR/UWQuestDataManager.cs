@@ -40,7 +40,7 @@ public static class UWQuestDataManager
             string lsPackage = Application.identifier;
 
             if (string.IsNullOrEmpty(lsPackage) || lsPackage == "com.Company.ProductName")
-                lsPackage = "com.underworldrevisited.vr";
+                lsPackage = "com.DennisMac.UnderworldRevisitedVR";
 
             return "Android/data/" + lsPackage + "/files/" + GameFilesFolderName;
         }

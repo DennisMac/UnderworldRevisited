@@ -279,7 +279,7 @@ MonoBehaviour:
     - line: '|   androidMaxAspectRatio: 2.4'
     - line: '|   androidMinAspectRatio: 1'
     - line: '|   applicationIdentifier:'
-    - line: '|     Android: com.underworldrevisited.vr'
+    - line: '|     Android: com.DennisMac.UnderworldRevisitedVR'
     - line: '|     Standalone: com.underworldrevisited.uw1'
     - line: '|     VisionOS: com.Company.ProductName'
     - line: '|     iPhone: com.Company.ProductName'
