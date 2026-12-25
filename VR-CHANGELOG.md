@@ -5,6 +5,11 @@ Changes specific to **Underworld Revisited VR** (`VR` branch). For upstream flat
 ## [Unreleased]
 
 ### Added
+- **In-Headset VR Comfort & Settings (`UWVrSettings`, `UWVrSettingsPanel`, `UWVrComfortVignette`):**
+  - Accessible from both the top Setup Bar (**Left Menu → VR**, main menu & pause menu) and the in-dungeon Satchel Board (**Left Y → VR** tab), persisted in `PlayerPrefs` without modifying upstream `UWUserSettings`.
+  - Live-tunable **Snap Turn vs Smooth Turn**, **Snap Angle** (`30° / 45° / 60°`), **Smooth Turn Speed** (`60–180°/s`), **Move Direction** (`Head` vs `Left Hand`), **Seated/Standing Height Offset** (`-40 cm` to `+40 cm`) + **Recenter Pose**, **Stereo Comfort Vignette** (`Off / Light / Medium / Strong`), **VR HUD Mode** (`VR UI / Original Overlay / Blank`), and **Reset Defaults**.
+- **Authentic original Underworld Paperdoll on VR Satchel Board (`UWVrInventoryBoard`):**
+  - Replaced the flat equipment grid with the original game's paperdoll artwork (UW1 leather / UW2 marble), composited character figure + worn armor layers, outward-facing character Left/Right hand/shoulder/ring slots, drop-food-on-head eating, and lower-corner **Bedroll (Sleep/Camp)** and **Boots (Track)** buttons matching the flat-screen modern panel.
 - **Synced with upstream `PQMarine/UnderworldRevisited` through `v0.32.0` + headless core refactor (`09a4b55`):**
   - Quick save and quick load, combat log, original frame ordering, unified save path and player host, and engine-free attack/strike/ranged/character-creation core updates.
 - Added [README-VR.md](README-VR.md) and [VR-CHANGELOG.md](VR-CHANGELOG.md) to document the VR port without conflicting with upstream docs.

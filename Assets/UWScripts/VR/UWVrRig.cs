@@ -613,6 +613,9 @@ public sealed class UWVrRig : MonoBehaviour
             lOQuestSetup = gameObject.AddComponent<UWVrQuestSetupScreen>();
 
         UWVrMode.QuestSetupScreen = lOQuestSetup;
+
+        if (GetComponent<UWVrComfortVignette>() == null)
+            gameObject.AddComponent<UWVrComfortVignette>();
     }
 
     private void fApplyAndroidOptimizations()
@@ -729,7 +732,7 @@ public sealed class UWVrRig : MonoBehaviour
         // Place VR Camera Offset at the player's feet + height adjustments + gentle swim sink,
         // preserving horizontal tracking-space compensation so turning pivots strictly around the HMD.
         float lfOffsetY = -UWPlayerMovement.FeetBelowOrigin
-            + ((mfRecenterHeightOffsetMeters + mfExtraHeightOffsetMeters) * lfScale)
+            + ((mfRecenterHeightOffsetMeters + mfExtraHeightOffsetMeters + UWVrSettings.HeightOffsetMeters) * lfScale)
             + mfSwimOffsetUnits;
 
         mOCameraOffset.localPosition = new Vector3(mOTrackingOffsetXZ.x, lfOffsetY, mOTrackingOffsetXZ.y);

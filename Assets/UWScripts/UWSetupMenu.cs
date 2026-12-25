@@ -71,7 +71,10 @@ public partial class UWSetupMenu : MonoBehaviour
 
         /// <summary>The Remastered effects (UWEffectsScreen): a window of the bar since cleanup 8d.3
         /// (2026-10-25), until then a 320x200 picture of its own over everything.</summary>
-        RemasteredEffects
+        RemasteredEffects,
+
+        /// <summary>VR comfort and HUD settings (UWVrSettingsPanel), shown only in VR mode.</summary>
+        Vr
     }
 
     /// <summary>From this height at the top of the screen (reference units) the bar folds out
@@ -1052,6 +1055,10 @@ public partial class UWSetupMenu : MonoBehaviour
             case DialogEnum.Mods: fDrawModsDialog(pfWidth); break;
             case DialogEnum.Graphics: fDrawGraphicsDialog(pfWidth); break;
             case DialogEnum.RemasteredEffects: fDrawRemasteredEffects(pfWidth); break;
+            case DialogEnum.Vr:
+                if (UWVrSettingsPanel.Draw(mOPassRows, pfWidth, mfBarBottom))
+                    meOpenDialog = DialogEnum.None;
+                break;
         }
     }
 
@@ -1227,6 +1234,9 @@ public partial class UWSetupMenu : MonoBehaviour
         // THE MODS last (per user, 2026-11-09: a window of its own, not the Game window's line).
         if (fBarItem(pORows, pfWidth, ref lfLeft, "setup.bar.mods", meOpenDialog == DialogEnum.Mods))
             fToggleDialog(DialogEnum.Mods);
+
+        if (UWVrMode.IsActive && UWVrSettingsPanel.DrawBarButton(pORows, pfWidth, ref lfLeft, ref mfBarRowTop, BarHeight, meOpenDialog == DialogEnum.Vr))
+            fToggleDialog(DialogEnum.Vr);
 
         fDrawSchemeSwitch(pORows, pfWidth, lfLeft);
     }

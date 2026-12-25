@@ -97,7 +97,7 @@ public sealed class UWVrUiRig : MonoBehaviour
     private void Awake()
     {
         mORig = GetComponent<UWVrRig>();
-        meUiMode = meDefaultUiMode;
+        meUiMode = UWVrSettings.UiMode;
         UWVrMode.UiRig = this;
 
         fCreateOffscreenUiCamera();
@@ -231,6 +231,7 @@ public sealed class UWVrUiRig : MonoBehaviour
     {
         mbTempOverlayForBags = false;
         meUiMode = peMode;
+        UWVrSettings.UiMode = peMode;
 
         if (meUiMode == UiModeEnum.OriginalOverlay)
             SnapInFrontOfPlayer();

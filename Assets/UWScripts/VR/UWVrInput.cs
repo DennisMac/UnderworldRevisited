@@ -157,7 +157,10 @@ public sealed class UWVrInput : MonoBehaviour
     private const float SnapTurnInitialRepeatSeconds = 0.34f;
     private const float SnapTurnRepeatSeconds = 0.26f;
 
+    private float mfSmoothTurnIntensity;
+
     public Vector2 BodyLocalMove { get; private set; }
+    public float ComfortMotionIntensity => fIsMenuOrModalOpen() ? 0f : Mathf.Clamp01(Mathf.Max(BodyLocalMove.magnitude, mfSmoothTurnIntensity));
     public bool JumpPressedThisFrame { get; private set; }
     public float HoverInput { get; private set; }
     public bool HasUiPointerPosition => mbHasUiPointerPos;
@@ -1037,14 +1040,34 @@ public sealed class UWVrInput : MonoBehaviour
         }
 
         Camera lOCam = (mORig != null && mORig.XrCamera != null) ? mORig.XrCamera : Camera.main;
+        UWVrSettings.MoveDirectionEnum leMoveDir = UWVrSettings.MoveDirection;
+        bool lbHasRefYaw = false;
+        float lfRefYaw = 0f;
 
-        if (mbHeadOrientedMovement && lOCam != null)
+        if (leMoveDir == UWVrSettings.MoveDirectionEnum.LeftHand && mORig != null && mORig.LeftHand != null)
         {
-            // Rotate the stick vector by the HMD's yaw relative to First Person Controller,
-            // so pushing forward always walks where the player is looking.
-            float lfHmdYaw = lOCam.transform.eulerAngles.y;
+            Vector3 lOHandFwd = mORig.LeftHand.forward;
+            lOHandFwd.y = 0f;
+
+            if (lOHandFwd.sqrMagnitude > 0.04f)
+            {
+                lfRefYaw = Mathf.Atan2(lOHandFwd.x, lOHandFwd.z) * Mathf.Rad2Deg;
+                lbHasRefYaw = true;
+            }
+        }
+
+        if (!lbHasRefYaw && lOCam != null)
+        {
+            lfRefYaw = lOCam.transform.eulerAngles.y;
+            lbHasRefYaw = true;
+        }
+
+        if (lbHasRefYaw)
+        {
+            // Rotate the stick vector by the chosen reference yaw (HMD or Left Hand) relative to
+            // First Person Controller, so pushing forward walks in the expected VR direction.
             float lfBodyYaw = transform.eulerAngles.y;
-            float lfDeltaRad = Mathf.DeltaAngle(lfBodyYaw, lfHmdYaw) * Mathf.Deg2Rad;
+            float lfDeltaRad = Mathf.DeltaAngle(lfBodyYaw, lfRefYaw) * Mathf.Deg2Rad;
             float lfCos = Mathf.Cos(lfDeltaRad);
             float lfSin = Mathf.Sin(lfDeltaRad);
 
@@ -1062,6 +1085,8 @@ public sealed class UWVrInput : MonoBehaviour
 
     private void fUpdateTurning()
     {
+        mfSmoothTurnIntensity = 0f;
+
         bool lbBlocked = fIsMenuOrModalOpen()
             || fIsQuickWheelOpen()
             || (UWVrMode.QuestSetupScreen != null && UWVrMode.QuestSetupScreen.IsOpen);
@@ -1077,8 +1102,11 @@ public sealed class UWVrInput : MonoBehaviour
         float lfAbsX = Mathf.Abs(lOStick.x);
         float lfAbsY = Mathf.Abs(lOStick.y);
         bool lbHorizontalDominant = lfAbsX >= lfAbsY * 0.75f;
+        bool lbSnapTurn = UWVrSettings.SnapTurn;
+        float lfSnapDegrees = UWVrSettings.SnapTurnDegrees;
+        float lfSmoothSpeed = UWVrSettings.SmoothTurnSpeed;
 
-        if (mbSnapTurn)
+        if (lbSnapTurn)
         {
             if (lfAbsX >= SnapTurnEngageThreshold && lbHorizontalDominant)
             {
@@ -1086,14 +1114,14 @@ public sealed class UWVrInput : MonoBehaviour
 
                 if (!mbSnapLatched || lfSign != mfSnapDirection)
                 {
-                    fApplyYawTurn(lfSign * mfSnapTurnDegrees, pbSnap: true);
+                    fApplyYawTurn(lfSign * lfSnapDegrees, pbSnap: true);
                     mbSnapLatched = true;
                     mfSnapDirection = lfSign;
                     mfSnapRepeatAt = Time.unscaledTime + SnapTurnInitialRepeatSeconds;
                 }
                 else if (Time.unscaledTime >= mfSnapRepeatAt)
                 {
-                    fApplyYawTurn(lfSign * mfSnapTurnDegrees, pbSnap: true);
+                    fApplyYawTurn(lfSign * lfSnapDegrees, pbSnap: true);
                     mfSnapRepeatAt = Time.unscaledTime + SnapTurnRepeatSeconds;
                 }
             }
@@ -1106,7 +1134,8 @@ public sealed class UWVrInput : MonoBehaviour
         else if (lfAbsX > mfStickDeadzone && lbHorizontalDominant)
         {
             float lfNorm = Mathf.Clamp01((lfAbsX - mfStickDeadzone) / Mathf.Max(0.01f, 1f - mfStickDeadzone));
-            float lfDelta = Mathf.Sign(lOStick.x) * lfNorm * mfSmoothTurnSpeed * Time.deltaTime;
+            mfSmoothTurnIntensity = lfNorm;
+            float lfDelta = Mathf.Sign(lOStick.x) * lfNorm * lfSmoothSpeed * Time.deltaTime;
             fApplyYawTurn(lfDelta, pbSnap: false);
         }
     }
@@ -1130,7 +1159,7 @@ public sealed class UWVrInput : MonoBehaviour
 
     private void fUpdateShortcuts()
     {
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         // Left X (or F8): Cycle VR UI mode (Original Overlay -> In Progress -> Blank), or recenter modal panel.
         if ((mOLeftPrimary != null && mOLeftPrimary.WasPressedThisFrame())

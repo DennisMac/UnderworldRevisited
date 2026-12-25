@@ -27,7 +27,8 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
     public enum LeftTabEnum
     {
         Gear = 0,
-        Stats = 1
+        Stats = 1,
+        Vr = 2
     }
 
     [Header("Floating Satchel Layout (real-world meters)")]
@@ -106,16 +107,19 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
     // Header UI
     private Rect mOGearTabRect;
     private Rect mOStatsTabRect;
+    private Rect mOVrTabRect;
     private Rect mOCloseBtnRect;
     private Image mOGearTabImg;
     private Image mOStatsTabImg;
+    private Image mOVrTabImg;
     private Image mOCloseBtnImg;
     private Text mOWeightText;
     private Image mOWeightBarFill;
 
-    // Left Wing: Gear (authentic original paperdoll) & Stats
+    // Left Wing: Gear (authentic original paperdoll), Stats, & VR Comfort Settings
     private GameObject mOGearRoot;
     private GameObject mOStatsRoot;
+    private GameObject mOVrRoot;
     private readonly List<SlotUi> mOEquipSlots = new List<SlotUi>(11);
     private Image mOPaperdollBorder;
     private RawImage mOPaperdollPage;
@@ -152,6 +156,35 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
     private Image mOSkillDownImg;
     private float mfSkillScroll;
     private readonly UWCharacterSheet mOSheet = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Readable, 0);
+
+    // Left Wing: VR Comfort Settings controls
+    private Rect mOVrTurnModeRect;
+    private Image mOVrTurnModeImg;
+    private Text mOVrTurnModeText;
+    private Text mOVrTurnRateLabel;
+    private Rect mOVrTurnRateDownRect;
+    private Rect mOVrTurnRateUpRect;
+    private Image mOVrTurnRateDownImg;
+    private Image mOVrTurnRateUpImg;
+    private Text mOVrTurnRateValText;
+    private Rect mOVrMoveDirRect;
+    private Image mOVrMoveDirImg;
+    private Text mOVrMoveDirText;
+    private Rect mOVrHeightDownRect;
+    private Rect mOVrHeightUpRect;
+    private Image mOVrHeightDownImg;
+    private Image mOVrHeightUpImg;
+    private Text mOVrHeightValText;
+    private Rect mOVrVignetteRect;
+    private Image mOVrVignetteImg;
+    private Text mOVrVignetteText;
+    private Rect mOVrHudModeRect;
+    private Image mOVrHudModeImg;
+    private Text mOVrHudModeText;
+    private Rect mOVrRecenterRect;
+    private Image mOVrRecenterImg;
+    private Rect mOVrResetRect;
+    private Image mOVrResetImg;
 
     // Center Wing: Backpack (8 slots)
     private readonly List<SlotUi> mOBackpackSlots = new List<SlotUi>(UWInventoryModel.BackpackSize);
@@ -493,6 +526,13 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
             return true;
         }
 
+        if (mOVrTabRect.Contains(pOCanvasPos))
+        {
+            meLeftTab = LeftTabEnum.Vr;
+            UWVrMode.SendHaptic(pbHandLeft, 0.10f, 0.025f);
+            return true;
+        }
+
         if (mOCloseBtnRect.Contains(pOCanvasPos))
         {
             UWVrMode.SendHaptic(pbHandLeft, 0.10f, 0.025f);
@@ -521,6 +561,11 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
                 UWVrMode.SendHaptic(pbHandLeft, 0.08f, 0.02f);
                 return true;
             }
+        }
+        else if (meLeftTab == LeftTabEnum.Vr)
+        {
+            if (fTryHandleVrSettingsClick(pOCanvasPos, pbHandLeft))
+                return true;
         }
         else if (meLeftTab == LeftTabEnum.Gear && (lOModel == null || lOModel.CursorItem == null)
             && UWModernUi.Session != null && UWModernUi.Session.World != null)
@@ -877,10 +922,15 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         if (mOStatsRoot != null)
             mOStatsRoot.SetActive(meLeftTab == LeftTabEnum.Stats);
 
+        if (mOVrRoot != null)
+            mOVrRoot.SetActive(meLeftTab == LeftTabEnum.Vr);
+
         if (meLeftTab == LeftTabEnum.Gear)
             fUpdateGearWing();
-        else
+        else if (meLeftTab == LeftTabEnum.Stats)
             fUpdateStatsWing();
+        else
+            fUpdateVrWing();
 
         fUpdateBackpackWing();
         fUpdateContainerWing();
@@ -950,10 +1000,12 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
     {
         bool lbGearHover = mbHasHover && mOGearTabRect.Contains(mOHoverLocalPos);
         bool lbStatsHover = mbHasHover && mOStatsTabRect.Contains(mOHoverLocalPos);
+        bool lbVrHover = mbHasHover && mOVrTabRect.Contains(mOHoverLocalPos);
         bool lbCloseHover = mbHasHover && mOCloseBtnRect.Contains(mOHoverLocalPos);
 
         mOGearTabImg.color = meLeftTab == LeftTabEnum.Gear ? ColTabActive : (lbGearHover ? ColTabHover : ColTabIdle);
         mOStatsTabImg.color = meLeftTab == LeftTabEnum.Stats ? ColTabActive : (lbStatsHover ? ColTabHover : ColTabIdle);
+        mOVrTabImg.color = meLeftTab == LeftTabEnum.Vr ? ColTabActive : (lbVrHover ? ColTabHover : ColTabIdle);
         mOCloseBtnImg.color = lbCloseHover ? ColBtnDropHover : ColTabIdle;
 
         UWInventoryModel lOModel = fModel();
@@ -1277,6 +1329,152 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         bool lbDownHover = mbHasHover && mOSkillDownRect.Contains(mOHoverLocalPos);
         mOSkillUpImg.color = liFirst > 0 ? (lbUpHover ? ColTabHover : ColTabActive) : ColBtnDisabled;
         mOSkillDownImg.color = liFirst < liMaxFirst ? (lbDownHover ? ColTabHover : ColTabActive) : ColBtnDisabled;
+    }
+
+    private bool fTryHandleVrSettingsClick(Vector2 pOCanvasPos, bool pbHandLeft)
+    {
+        if (mOVrTurnModeRect.Contains(pOCanvasPos))
+        {
+            UWVrSettings.SnapTurn = !UWVrSettings.SnapTurn;
+            UWVrMode.SendHaptic(pbHandLeft, 0.12f, 0.03f);
+            return true;
+        }
+
+        if (mOVrTurnRateDownRect.Contains(pOCanvasPos))
+        {
+            if (UWVrSettings.SnapTurn)
+            {
+                int liIdx = Mathf.Max(0, UWVrSettings.SnapAngleIndex() - 1);
+                UWVrSettings.SnapTurnDegrees = UWVrSettings.SnapAngleChoices[liIdx];
+            }
+            else
+            {
+                UWVrSettings.SmoothTurnSpeed -= UWVrSettings.SmoothTurnStep;
+            }
+
+            UWVrMode.SendHaptic(pbHandLeft, 0.10f, 0.025f);
+            return true;
+        }
+
+        if (mOVrTurnRateUpRect.Contains(pOCanvasPos))
+        {
+            if (UWVrSettings.SnapTurn)
+            {
+                int liIdx = Mathf.Min(UWVrSettings.SnapAngleChoices.Length - 1, UWVrSettings.SnapAngleIndex() + 1);
+                UWVrSettings.SnapTurnDegrees = UWVrSettings.SnapAngleChoices[liIdx];
+            }
+            else
+            {
+                UWVrSettings.SmoothTurnSpeed += UWVrSettings.SmoothTurnStep;
+            }
+
+            UWVrMode.SendHaptic(pbHandLeft, 0.10f, 0.025f);
+            return true;
+        }
+
+        if (mOVrMoveDirRect.Contains(pOCanvasPos))
+        {
+            UWVrSettings.MoveDirection = UWVrSettings.MoveDirection == UWVrSettings.MoveDirectionEnum.Head
+                ? UWVrSettings.MoveDirectionEnum.LeftHand
+                : UWVrSettings.MoveDirectionEnum.Head;
+            UWVrMode.SendHaptic(pbHandLeft, 0.12f, 0.03f);
+            return true;
+        }
+
+        if (mOVrHeightDownRect.Contains(pOCanvasPos))
+        {
+            UWVrSettings.HeightOffsetMeters -= UWVrSettings.HeightOffsetStepMeters;
+            UWVrMode.SendHaptic(pbHandLeft, 0.10f, 0.025f);
+            return true;
+        }
+
+        if (mOVrHeightUpRect.Contains(pOCanvasPos))
+        {
+            UWVrSettings.HeightOffsetMeters += UWVrSettings.HeightOffsetStepMeters;
+            UWVrMode.SendHaptic(pbHandLeft, 0.10f, 0.025f);
+            return true;
+        }
+
+        if (mOVrVignetteRect.Contains(pOCanvasPos))
+        {
+            UWVrSettings.CycleVignette();
+            UWVrMode.SendHaptic(pbHandLeft, 0.12f, 0.03f);
+            return true;
+        }
+
+        if (mOVrHudModeRect.Contains(pOCanvasPos))
+        {
+            UWVrSettings.CycleUiMode();
+            UWVrMode.SendHaptic(pbHandLeft, 0.12f, 0.03f);
+            return true;
+        }
+
+        if (mOVrRecenterRect.Contains(pOCanvasPos))
+        {
+            if (UWVrMode.CurrentRig != null)
+                UWVrMode.CurrentRig.Recenter();
+
+            mbAnchorValid = false;
+            UWVrMode.SendHaptic(pbHandLeft, 0.18f, 0.045f);
+            return true;
+        }
+
+        if (mOVrResetRect.Contains(pOCanvasPos))
+        {
+            UWVrSettings.ResetDefaults();
+            UWVrMode.SendHaptic(pbHandLeft, 0.16f, 0.04f);
+            return true;
+        }
+
+        return false;
+    }
+
+    private void fUpdateVrWing()
+    {
+        bool lbSnap = UWVrSettings.SnapTurn;
+
+        mOVrTurnModeText.text = lbSnap ? "Snap Turn" : "Smooth Turn";
+        mOVrTurnModeImg.color = (mbHasHover && mOVrTurnModeRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive;
+
+        if (lbSnap)
+        {
+            int liSnapIdx = UWVrSettings.SnapAngleIndex();
+            mOVrTurnRateLabel.text = "Snap Angle";
+            mOVrTurnRateValText.text = Mathf.RoundToInt(UWVrSettings.SnapTurnDegrees) + "°";
+            bool lbCanDown = liSnapIdx > 0;
+            bool lbCanUp = liSnapIdx < UWVrSettings.SnapAngleChoices.Length - 1;
+            mOVrTurnRateDownImg.color = lbCanDown ? ((mbHasHover && mOVrTurnRateDownRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive) : ColBtnDisabled;
+            mOVrTurnRateUpImg.color = lbCanUp ? ((mbHasHover && mOVrTurnRateUpRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive) : ColBtnDisabled;
+        }
+        else
+        {
+            float lfSpeed = UWVrSettings.SmoothTurnSpeed;
+            mOVrTurnRateLabel.text = "Turn Speed";
+            mOVrTurnRateValText.text = Mathf.RoundToInt(lfSpeed) + "°/s";
+            bool lbCanDown = lfSpeed > UWVrSettings.MinSmoothTurnSpeed + 0.5f;
+            bool lbCanUp = lfSpeed < UWVrSettings.MaxSmoothTurnSpeed - 0.5f;
+            mOVrTurnRateDownImg.color = lbCanDown ? ((mbHasHover && mOVrTurnRateDownRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive) : ColBtnDisabled;
+            mOVrTurnRateUpImg.color = lbCanUp ? ((mbHasHover && mOVrTurnRateUpRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive) : ColBtnDisabled;
+        }
+
+        mOVrMoveDirText.text = UWVrSettings.GetMoveDirectionLabel(UWVrSettings.MoveDirection);
+        mOVrMoveDirImg.color = (mbHasHover && mOVrMoveDirRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive;
+
+        float lfHeight = UWVrSettings.HeightOffsetMeters;
+        mOVrHeightValText.text = UWVrSettings.FormatHeightOffset(lfHeight);
+        bool lbCanLower = lfHeight > UWVrSettings.MinHeightOffsetMeters + 0.005f;
+        bool lbCanRaise = lfHeight < UWVrSettings.MaxHeightOffsetMeters - 0.005f;
+        mOVrHeightDownImg.color = lbCanLower ? ((mbHasHover && mOVrHeightDownRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive) : ColBtnDisabled;
+        mOVrHeightUpImg.color = lbCanRaise ? ((mbHasHover && mOVrHeightUpRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive) : ColBtnDisabled;
+
+        mOVrVignetteText.text = UWVrSettings.GetVignetteLabel(UWVrSettings.VignetteStrength);
+        mOVrVignetteImg.color = (mbHasHover && mOVrVignetteRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive;
+
+        mOVrHudModeText.text = UWVrUiRig.GetUiModeLabel(UWVrSettings.UiMode);
+        mOVrHudModeImg.color = (mbHasHover && mOVrHudModeRect.Contains(mOHoverLocalPos)) ? ColTabHover : ColTabActive;
+
+        mOVrRecenterImg.color = (mbHasHover && mOVrRecenterRect.Contains(mOHoverLocalPos)) ? ColBtnActionHover : ColBtnAction;
+        mOVrResetImg.color = (mbHasHover && mOVrResetRect.Contains(mOHoverLocalPos)) ? ColBtnDropHover : ColBtnDrop;
     }
 
     private void fUpdateBackpackWing()
@@ -1788,12 +1986,14 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         // Header bar
         fCreateImage(mOCanvasGo.transform, "HeaderBg", new Rect(4f, CanvasH - 60f, CanvasW - 8f, 56f), ColHeaderBg);
 
-        mOGearTabRect = new Rect(14f, CanvasH - 52f, 110f, 40f);
-        mOStatsTabRect = new Rect(130f, CanvasH - 52f, 110f, 40f);
+        mOGearTabRect = new Rect(14f, CanvasH - 52f, 82f, 40f);
+        mOStatsTabRect = new Rect(102f, CanvasH - 52f, 86f, 40f);
+        mOVrTabRect = new Rect(194f, CanvasH - 52f, 56f, 40f);
         mOCloseBtnRect = new Rect(CanvasW - 54f, CanvasH - 52f, 40f, 40f);
 
-        mOGearTabImg = fCreateButton(mOCanvasGo.transform, "GearTab", mOGearTabRect, ColTabActive, "GEAR", 19, ColTextGold);
-        mOStatsTabImg = fCreateButton(mOCanvasGo.transform, "StatsTab", mOStatsTabRect, ColTabIdle, "STATS", 19, ColTextBright);
+        mOGearTabImg = fCreateButton(mOCanvasGo.transform, "GearTab", mOGearTabRect, ColTabActive, "GEAR", 18, ColTextGold);
+        mOStatsTabImg = fCreateButton(mOCanvasGo.transform, "StatsTab", mOStatsTabRect, ColTabIdle, "STATS", 18, ColTextBright);
+        mOVrTabImg = fCreateButton(mOCanvasGo.transform, "VrTab", mOVrTabRect, ColTabIdle, "VR", 18, ColTextBright);
         mOCloseBtnImg = fCreateButton(mOCanvasGo.transform, "CloseBtn", mOCloseBtnRect, ColTabIdle, "X", 21, ColTextBright);
 
         fCreateText(mOCanvasGo.transform, "BoardTitle", new Rect(260f, CanvasH - 52f, 260f, 40f),
@@ -1963,6 +2163,73 @@ public sealed class UWVrInventoryBoard : MonoBehaviour
         }
 
         mOStatsRoot.SetActive(false);
+
+        // --- VR COMFORT SETTINGS SUB-ROOT ---
+        mOVrRoot = new GameObject("VrSettingsRoot");
+        mOVrRoot.layer = 0;
+        mOVrRoot.transform.SetParent(mOCanvasGo.transform, false);
+        fSetRect(mOVrRoot.AddComponent<RectTransform>(), new Rect(0f, 0f, CanvasW, CanvasH));
+
+        fCreateText(mOVrRoot.transform, "VrTitle", new Rect(22f, 520f, 294f, 26f),
+            17, TextAnchor.MiddleCenter, ColTextGold, FontStyle.Bold).text = "VR COMFORT";
+
+        // Row 1: Turn Mode
+        fCreateText(mOVrRoot.transform, "VrTurnLabel", new Rect(24f, 470f, 112f, 40f),
+            16, TextAnchor.MiddleLeft, ColTextBright, FontStyle.Bold).text = "Turn Mode";
+        mOVrTurnModeRect = new Rect(140f, 470f, 174f, 40f);
+        mOVrTurnModeImg = fCreateButton(mOVrRoot.transform, "VrTurnModeBtn", mOVrTurnModeRect, ColTabActive, "Snap Turn", 16, ColTextGold);
+        mOVrTurnModeText = mOVrTurnModeImg.GetComponentInChildren<Text>();
+
+        // Row 2: Snap Angle / Smooth Speed stepper
+        mOVrTurnRateLabel = fCreateText(mOVrRoot.transform, "VrRateLabel", new Rect(24f, 422f, 112f, 40f),
+            16, TextAnchor.MiddleLeft, ColTextBright, FontStyle.Bold);
+        mOVrTurnRateLabel.text = "Snap Angle";
+        mOVrTurnRateDownRect = new Rect(140f, 422f, 40f, 40f);
+        mOVrTurnRateUpRect = new Rect(274f, 422f, 40f, 40f);
+        mOVrTurnRateDownImg = fCreateButton(mOVrRoot.transform, "VrRateDown", mOVrTurnRateDownRect, ColTabActive, "−", 20, ColTextBright);
+        mOVrTurnRateValText = fCreateText(mOVrRoot.transform, "VrRateVal", new Rect(182f, 422f, 90f, 40f),
+            16, TextAnchor.MiddleCenter, ColTextGold, FontStyle.Bold);
+        mOVrTurnRateUpImg = fCreateButton(mOVrRoot.transform, "VrRateUp", mOVrTurnRateUpRect, ColTabActive, "+", 20, ColTextBright);
+
+        // Row 3: Move Direction
+        fCreateText(mOVrRoot.transform, "VrMoveLabel", new Rect(24f, 374f, 112f, 40f),
+            16, TextAnchor.MiddleLeft, ColTextBright, FontStyle.Bold).text = "Move Dir";
+        mOVrMoveDirRect = new Rect(140f, 374f, 174f, 40f);
+        mOVrMoveDirImg = fCreateButton(mOVrRoot.transform, "VrMoveDirBtn", mOVrMoveDirRect, ColTabActive, "Head", 16, ColTextGold);
+        mOVrMoveDirText = mOVrMoveDirImg.GetComponentInChildren<Text>();
+
+        // Row 4: Height Offset stepper
+        fCreateText(mOVrRoot.transform, "VrHeightLabel", new Rect(24f, 326f, 112f, 40f),
+            16, TextAnchor.MiddleLeft, ColTextBright, FontStyle.Bold).text = "Height";
+        mOVrHeightDownRect = new Rect(140f, 326f, 40f, 40f);
+        mOVrHeightUpRect = new Rect(274f, 326f, 40f, 40f);
+        mOVrHeightDownImg = fCreateButton(mOVrRoot.transform, "VrHeightDown", mOVrHeightDownRect, ColTabActive, "−", 20, ColTextBright);
+        mOVrHeightValText = fCreateText(mOVrRoot.transform, "VrHeightVal", new Rect(182f, 326f, 90f, 40f),
+            16, TextAnchor.MiddleCenter, ColTextGold, FontStyle.Bold);
+        mOVrHeightUpImg = fCreateButton(mOVrRoot.transform, "VrHeightUp", mOVrHeightUpRect, ColTabActive, "+", 20, ColTextBright);
+
+        // Row 5: Comfort Vignette
+        fCreateText(mOVrRoot.transform, "VrVigLabel", new Rect(24f, 278f, 112f, 40f),
+            16, TextAnchor.MiddleLeft, ColTextBright, FontStyle.Bold).text = "Vignette";
+        mOVrVignetteRect = new Rect(140f, 278f, 174f, 40f);
+        mOVrVignetteImg = fCreateButton(mOVrRoot.transform, "VrVigBtn", mOVrVignetteRect, ColTabActive, "Off", 16, ColTextGold);
+        mOVrVignetteText = mOVrVignetteImg.GetComponentInChildren<Text>();
+
+        // Row 6: VR HUD Mode
+        fCreateText(mOVrRoot.transform, "VrHudLabel", new Rect(24f, 230f, 112f, 40f),
+            16, TextAnchor.MiddleLeft, ColTextBright, FontStyle.Bold).text = "HUD Mode";
+        mOVrHudModeRect = new Rect(140f, 230f, 174f, 40f);
+        mOVrHudModeImg = fCreateButton(mOVrRoot.transform, "VrHudBtn", mOVrHudModeRect, ColTabActive, "VR UI", 15, ColTextGold);
+        mOVrHudModeText = mOVrHudModeImg.GetComponentInChildren<Text>();
+
+        // Bottom actions: Recenter & Reset Defaults
+        mOVrRecenterRect = new Rect(24f, 174f, 290f, 42f);
+        mOVrRecenterImg = fCreateButton(mOVrRoot.transform, "VrRecenterBtn", mOVrRecenterRect, ColBtnAction, "RECENTER POSE", 16, Color.white);
+
+        mOVrResetRect = new Rect(24f, 124f, 290f, 38f);
+        mOVrResetImg = fCreateButton(mOVrRoot.transform, "VrResetBtn", mOVrResetRect, ColBtnDrop, "RESET VR DEFAULTS", 15, ColTextBright);
+
+        mOVrRoot.SetActive(false);
     }
 
     private void fBuildCenterWing()
