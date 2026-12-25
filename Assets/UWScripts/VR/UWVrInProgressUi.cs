@@ -219,7 +219,7 @@ public sealed class UWVrInProgressUi : MonoBehaviour
             case UWVrUiRig.UiModeEnum.OriginalOverlay:
                 return "Classic floating HUD  ·  [X / F8] Next";
             case UWVrUiRig.UiModeEnum.InProgress:
-                return "New VR UI workspace  ·  [X / F8] Next";
+                return "Native VR UI  ·  [X / F8] Next";
             default:
                 return "HUD hidden  ·  [X / F8] Next";
         }

@@ -56,12 +56,12 @@ You do **not** need to copy the entire GOG/Steam installation folder (no DOSBox,
 
 ---
 
-## Quest 3 VR Controls (In-Progress VR UI)
+## Quest 3 VR Controls (VR UI)
 
 - **Left Thumbstick:** Move (head-oriented)
 - **Right Thumbstick Left/Right:** Snap Turn
 - **Right Thumbstick Up/Down:** Hover / Fly, or scroll lists in VR panels
-- **Left X:** Cycle VR UI Mode (`Original Overlay` → `In Progress` → `Blank`)
+- **Left X:** Cycle VR UI Mode (`VR UI` → `Blank` → `Original Overlay`)
 - **Left Y:** Toggle World-Space Satchel Board (Inventory, Gear, Containers, Stats)
 - **Left Grip:** Draw / Sheathe Weapon (Combat Mode)
 - **Right Trigger:** Interact (Tap = pick up/open/use/talk, Hold = direct use), Attack in Combat, Click VR UI

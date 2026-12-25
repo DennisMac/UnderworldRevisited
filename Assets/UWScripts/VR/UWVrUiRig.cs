@@ -39,7 +39,7 @@ public sealed class UWVrUiRig : MonoBehaviour
     [Header("VR UI Mode")]
     [Tooltip("Initial gameplay HUD state on startup (cycled with Left X / F8).")]
     [SerializeField]
-    private UiModeEnum meDefaultUiMode = UiModeEnum.OriginalOverlay;
+    private UiModeEnum meDefaultUiMode = UiModeEnum.InProgress;
 
     [Header("Floating Panel Layout (real-world meters)")]
     [Tooltip("Distance of the floating UI panel in front of the player's eyes (meters).")]
@@ -74,7 +74,7 @@ public sealed class UWVrUiRig : MonoBehaviour
     private bool mbYawInitialized;
     private float mfCurrentDistMeters;
     private bool mbDistInitialized;
-    private UiModeEnum meUiMode = UiModeEnum.OriginalOverlay;
+    private UiModeEnum meUiMode = UiModeEnum.InProgress;
     private bool mbTempOverlayForBags;
     private bool mbWasModal;
     private int miLastWidth;
@@ -252,7 +252,7 @@ public sealed class UWVrUiRig : MonoBehaviour
             case UiModeEnum.OriginalOverlay:
                 return "Original Overlay";
             case UiModeEnum.InProgress:
-                return "In Progress";
+                return "VR UI";
             case UiModeEnum.Blank:
                 return "Blank";
             default:
